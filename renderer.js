@@ -2076,7 +2076,7 @@ function dialogShown(term) {
     const line = buf.getLine(i)?.translateToString(true) || "";
     if (!line.trim()) continue;
     seen++;
-    if (/(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(line)) return true;
+    if (/(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(line)) return true;
   }
   return false;
 }
@@ -4522,8 +4522,8 @@ const ckClose = (id, s) => ckKey(id, s, "\x1b", "Escape");
 function ckBoxEnd(lines) {
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
   const k = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l));
-  if (k >= near && /Esc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
-  const e = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l)); // (its keys line ends so)
+  if (k >= near && /[Ee]sc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
+  const e = lines.findLastIndex((l) => /(^|·)\s*[Ee]sc to close\s*$/.test(l)); // (its keys line ends so)
   return e >= near ? e : -1;
 }
 const ckBoxShown = (screen) => ckBoxEnd(screen.split("\n")) >= 0;
@@ -5972,6 +5972,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.462.0", items: [
+    "Chat: a background task that ends (a shell, an agent) shows its summary, with ✓ done, ✗ failed or ■ stopped.",
+    "Chat: a check-back Claude sets (/loop) shows when and why (\"Will check back in 20 min (at 2:35 PM)\"), then \"Woke up\" when it comes.",
+    "Fixed: with a newer Claude Code (its /btw box says \"esc to close\" in lowercase), the Cockpit's summary question stayed open in the session, was asked again, and blocked your next message (\"Not sent\"). Its box is now read and closed again, and a message from the chat closes it first.",
+  ] },
   { v: "1.461.0", items: [
     "Chat view (Mac and phone): /cost, /status, /stats, /usage and /config show their panel as a card, with its tabs (click one to switch), its text and Close. Before, nothing showed in the chat: Claude Code writes none of it to the conversation.",
   ] },
@@ -7204,7 +7209,7 @@ async function cvSend(id, t, text) {
     if (!t.alive) return;
     await pause(500);
   }
-  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
+  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
   // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
@@ -7572,10 +7577,12 @@ function cvMeText(d, text) {
 }
 // What happens that matters, as one line with its mark, in its color (see .cv-ev in style.css): a command's output
 // ("Goal set: …"), a goal met, an interrupt, a compaction, a recap, an error.
-const CV_EV_MARK = { goal: "◎", wait: "○", cmd: "›", info: "·", recap: "※", error: "⚠", interrupt: "■" };
+const CV_EV_MARK = { goal: "◎", wait: "○", cmd: "›", info: "·", recap: "※", error: "⚠", interrupt: "■", taskdone: "✓", taskfail: "✗", taskstop: "■", wake: "◷" };
+// A check-back (ScheduleWakeup): its time, as this clock says (" at 14:35").
+const cvDueAt = (it) => (it.due ? " (at " + new Date(it.due).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + ")" : "");
 function cvEvent(it) {
   const d = el("div", "cv-ev " + (it.kind || "info"));
-  d.append(el("span", "cv-ev-mark", CV_EV_MARK[it.kind] || "·"), el("span", "cv-ev-text", it.t));
+  d.append(el("span", "cv-ev-mark", CV_EV_MARK[it.kind] || "·"), el("span", "cv-ev-text", it.t.replace(/^(Will check back in [^:]+)/, (w) => w + cvDueAt(it))));
   d.title = it.t; // (a long one shows its first lines: all of it here)
   return d;
 }
@@ -7711,7 +7718,7 @@ function askDetail(lines, qi, q) {
 // such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
 // is answered in the terminal.
 function notClaudeAsk(lines, working) {
-  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return null;
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(l))) return null;
   const text = lines.map((l) => l.trim()).filter(Boolean);
   if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
   return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
@@ -7743,7 +7750,7 @@ function cvScreenNow(term) {
     for (let i = pi + 1; i < lines.length && !/^─{10,}/.test(lines[i]); i++) out.push(lines[i]);
     input = out.map((l) => l.trim()).filter(Boolean).join(" ");
   }
-  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(lines[i])) ?? -1;
+  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(lines[i])) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
   // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its
@@ -7850,7 +7857,7 @@ function cvScreen(t) {
 // lines: the screen; sel(y): the text of line y that has a background. Null when no panel is open (or it is /btw's box).
 function cvPanelNow(lines, sel = () => "") {
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
-  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  const k = lines.findLastIndex((l) => /(^|·)\s*[Ee]sc to close\s*$/.test(l));
   if (k < 0 || k < near) return null;
   const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l)); // (its top edge)
   if (top < 0) return null;

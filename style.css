@@ -669,6 +669,10 @@ body.resizing .xterm { pointer-events: none; }
 .cv-ev.recap { --ev: var(--sage-hi); font-style: italic; }
 .cv-ev.error { --ev: var(--rose-hi); }
 .cv-ev.interrupt { --ev: var(--peach); }
+.cv-ev.taskdone { --ev: var(--done); }
+.cv-ev.taskfail { --ev: var(--rose-hi); }
+.cv-ev.taskstop { --ev: var(--peach); }
+.cv-ev.wake { --ev: var(--slate-hi); }
 .cv-ev.wait { --ev: var(--done); opacity: .75; font-size: 12px; }
 .cv-code { position: relative; }
 .cv-copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; color: var(--dim); background: #1f1f1f; border: 1px solid #333; border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .12s; }

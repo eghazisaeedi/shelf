@@ -1514,7 +1514,7 @@ async function paneMode(sid, host) {
   let mode = "";
   for (const l of foot) { const x = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (x) mode = x[1].trim(); }
   if (mode) return mode.replace(/ mode$/, "").replace(/^accept edits?$/, "accept edits");
-  return !foot.some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l)) && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
+  return !foot.some((l) => /(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(l)) && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
 }
 const PANE_MODES = ["manual", "accept edits", "plan", "auto"];
 // Type "/rename <name>" into a session that runs in Shelf's tmux but is not open in this window (kept here or on a
@@ -1525,7 +1525,7 @@ const PANE_SCREEN = (T, sid) => `for n in shelf-${sid} shelfx-${sid}; do ${T} ha
 function promptFree(screen) {
   const lines = screen.split("\n");
   // A question of Claude's: its keys line is one of the last 4 lines with text (the conversation above can have the words).
-  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return false;
+  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(l))) return false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const plain = lines[i].replace(/\x1b\[[0-9;:]*m/g, "");
     if (!plain.trimStart().startsWith("❯")) continue;
@@ -1545,7 +1545,7 @@ function promptFree(screen) {
 // The text still typed on Claude's ❯ prompt line (sent with no effect), and no box open over it.
 function promptHolds(screen, text) {
   const lines = screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:]*m/g, ""));
-  if (lines.slice(-30).some((l) => /Esc to (close|cancel)/.test(l))) return false;
+  if (lines.slice(-30).some((l) => /[Ee]sc to (close|cancel)/.test(l))) return false;
   const p = lines.findLast((l) => l.trimStart().startsWith("❯"));
   return !!p && p.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 30));
 }
@@ -4910,6 +4910,23 @@ function chatItems(text) {
     out.push({ who: "event", kind, t, ts });
   };
   let meta = "";
+  // A background task's end (a shell, an agent, a monitor): Claude Code's note says how it ended, with a summary
+  // ("Background command "…" completed (exit code 0)"). It comes in several records (queued, then given to Claude):
+  // shown once, at the first. (Its notes with no <status> are not an end.)
+  const tasksSeen = new Set();
+  const taskEnd = (s, ts) => {
+    for (const m of String(s || "").matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+      const id = (/<task-id>([^<]+)<\/task-id>/.exec(m[1]) || [])[1], st = (/<status>(\w+)<\/status>/.exec(m[1]) || [])[1];
+      if (!id || !st || tasksSeen.has(id)) continue;
+      tasksSeen.add(id);
+      const kind = st === "completed" ? "taskdone" : /^(stopped|killed|cancelled)$/.test(st) ? "taskstop" : "taskfail";
+      const t = plain((/<summary>([\s\S]*?)<\/summary>/.exec(m[1]) || [])[1]) || `Background task ${st}`;
+      out.push({ who: "event", kind, t: t.length > 600 ? t.slice(0, 599) + "…" : t, ts });
+    }
+  };
+  // A check-back Claude set (ScheduleWakeup, /loop): when, and why ({ due }: the chat adds the time, as the phone's
+  // clock says). When it comes, its prompt is sent as a message: shown as "Woke up", not as yours.
+  let wake = null;
   for (const line of text.split("\n")) {
     // The model and effort of Claude's replies, as its requests to the model say ({ who: "meta" }, when they change):
     // read from the line without parsing it (it is long).
@@ -4928,7 +4945,7 @@ function chatItems(text) {
       // Claude Code queues its own notices too ("<task-notification>…", a background task done): not shown. One that
       // leaves with no text is the first in the queue (kept here to tell which).
       let t = typeof e.content === "string" ? unpasted(e.content) : ""; // (a long paste: wrapped in a tag of Claude Code's)
-      if (e.operation === "enqueue") { queue.push(t); if (t && !ccNote(t)) out.push({ who: "queued", t, ts }); continue; }
+      if (e.operation === "enqueue") { queue.push(t); if (t && !ccNote(t)) out.push({ who: "queued", t, ts }); else taskEnd(t, ts); continue; }
       if (!t) t = queue[0] || "";
       const i = queue.indexOf(t);
       if (i >= 0) queue.splice(i, 1);
@@ -4941,7 +4958,8 @@ function chatItems(text) {
       // (Not one that starts with "<": Claude's own, such as a sub-agent's report, "<agent-message from=…>".)
       // (A slash command typed while Claude works runs at once, and shows as it ran: not again as queued.)
       const q = a.type === "queued_command" && a.commandMode === "prompt" && typeof a.prompt === "string" ? unpasted(a.prompt) : "";
-      if (q && !q.startsWith("/") && !ccNote(q)) out.push({ who: "me", t: q, ts });
+      if (a.type === "queued_command" && typeof a.prompt === "string" && a.prompt.includes("<task-notification>")) taskEnd(a.prompt, ts);
+      else if (q && !q.startsWith("/") && !ccNote(q)) out.push({ who: "me", t: q, ts });
       // A goal's state (/goal): set (sentinel, not met), met, or cleared (sentinel, "met"); the checks between say
       // why it is not met yet (see "Stop hook feedback" below).
       else if (a.type === "goal_status") {
@@ -4980,6 +4998,7 @@ function chatItems(text) {
     const texts = (b) => (typeof b === "string" ? b : Array.isArray(b) ? b.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "");
     if (e.type === "user") {
       if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) continue;
+      if (typeof body === "string" && body.startsWith("<task-notification>")) { taskEnd(body, ts); continue; }
       let t = texts(body).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content[^>]*>/g, "").trim();
       // Claude Code's own records (a command's output, a ! command, a slash command) start with its tags. A message that
       // only has them further on is yours (a pasted terminal output with "<bash-stdout>" in it was taken for one, and
@@ -4996,6 +5015,7 @@ function chatItems(text) {
       const cmd = at(/<command-name>([^<]*)<\/command-name>/);
       if (cmd) t = (cmd[1] + " " + ((/<command-args>([^<]*)<\/command-args>/.exec(t) || [])[1] || "")).trim();
       else if (ccNote(t)) continue;
+      if (t && wake && ts >= wake.due - 120000 && (t === wake.prompt || (e.origin && e.origin.kind && e.origin.kind !== "human"))) { wake = null; ev("wake", "Woke up", ts); continue; }
       if (t) out.push({ who: "me", t, ts });
     } else if (e.type === "assistant" && Array.isArray(body)) {
       if (e.isApiErrorMessage || e.message.model === "<synthetic>") { const t = texts(body).trim(); if (t && t !== "No response requested.") ev("error", t, ts); continue; }
@@ -5004,7 +5024,13 @@ function chatItems(text) {
         const t = x.type === "text" ? String(x.text || "").trim() : "";
         if (t && t !== "No response requested.") out.push({ who: "claude", t, ts });
         else if (x.type === "thinking" && String(x.thinking || "").trim()) out.push({ who: "thought", t: String(x.thinking).trim(), ts });
-        else if (x.type === "tool_use") { const label = stepLabel(x.name, x.input || {}); if (label) out.push({ who: "step", t: label, ts }); }
+        else if (x.type === "tool_use" && x.name === "ScheduleWakeup") {
+          const i = x.input || {}, sec = Math.min(3600, Math.max(60, Number(i.delaySeconds) || 0));
+          if (i.stop) { if (wake) ev("wake", "Stopped the loop", ts); wake = null; continue; } // (one with none set: not shown)
+          const min = Math.round(sec / 60), when = min >= 60 ? "1 hour" : min + " min";
+          wake = { prompt: String(i.prompt || "").trim(), due: ts + sec * 1000 };
+          out.push({ who: "event", kind: "wake", t: `Will check back in ${when}` + (i.reason ? ": " + plain(i.reason).slice(0, 300) : ""), due: wake.due, ts });
+        } else if (x.type === "tool_use") { const label = stepLabel(x.name, x.input || {}); if (label) out.push({ who: "step", t: label, ts }); }
       }
     }
   }
