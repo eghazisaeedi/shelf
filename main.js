@@ -1514,7 +1514,7 @@ async function paneMode(sid, host) {
   let mode = "";
   for (const l of foot) { const x = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (x) mode = x[1].trim(); }
   if (mode) return mode.replace(/ mode$/, "").replace(/^accept edits?$/, "accept edits");
-  return !foot.some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l)) && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
+  return !foot.some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(l)) && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /^\s*❯/.test(l)) ? "manual" : ""; // (an older Claude shows no mode for its default one)
 }
 const PANE_MODES = ["manual", "accept edits", "plan", "auto"];
 // Type "/rename <name>" into a session that runs in Shelf's tmux but is not open in this window (kept here or on a
@@ -1525,7 +1525,7 @@ const PANE_SCREEN = (T, sid) => `for n in shelf-${sid} shelfx-${sid}; do ${T} ha
 function promptFree(screen) {
   const lines = screen.split("\n");
   // A question of Claude's: its keys line is one of the last 4 lines with text (the conversation above can have the words).
-  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return false;
+  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(l))) return false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const plain = lines[i].replace(/\x1b\[[0-9;:]*m/g, "");
     if (!plain.trimStart().startsWith("❯")) continue;
@@ -1545,7 +1545,7 @@ function promptFree(screen) {
 // The text still typed on Claude's ❯ prompt line (sent with no effect), and no box open over it.
 function promptHolds(screen, text) {
   const lines = screen.split("\n").map((l) => l.replace(/\x1b\[[0-9;:]*m/g, ""));
-  if (lines.slice(-30).some((l) => /Esc to (close|cancel)/.test(l))) return false;
+  if (lines.slice(-30).some((l) => /Esc to (close|cancel)/i.test(l))) return false;
   const p = lines.findLast((l) => l.trimStart().startsWith("❯"));
   return !!p && p.replace(/\s+/g, " ").includes(text.replace(/\s+/g, " ").slice(0, 30));
 }

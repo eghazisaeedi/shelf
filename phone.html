@@ -1124,7 +1124,7 @@ function gotOlder(m) {
 // text and Close. A tab touched is reached with ← or → as often as needed. Null when none is open (or it is /btw's box).
 function panelNow(lines, sel = () => "") {
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
-  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/i.test(l));
   if (k < 0 || k < near) return null;
   const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l));
   if (top < 0) return null;
@@ -1178,8 +1178,8 @@ setInterval(() => {
   // ckBoxEnd on the Mac)
   if (showPanel(lines, b)) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
-  const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l)), e0 = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
-  const f = k0 >= near && /Esc to close/.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : e0 >= near ? e0 : -1;
+  const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l)), e0 = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/i.test(l));
+  const f = k0 >= near && /Esc to close/i.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : e0 >= near ? e0 : -1;
   const q = f < 0 ? -1 : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l)), now = Date.now();
   if (q < 0) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
   const ql = [];
@@ -1550,7 +1550,7 @@ function askDetail(lines, qi, q) {
 // such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
 // is answered in the terminal.
 function notClaudeAsk(lines, working) {
-  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return null;
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(l))) return null;
   const text = lines.map((l) => l.trim()).filter(Boolean);
   if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
   return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
@@ -1572,7 +1572,7 @@ function screenNow() {
   for (const l of foot) { const m = /(?:⏵⏵|⏸|⏵)\s*([^·(]+?)\s+on\b/.exec(l); if (m) mode = m[1].trim(); }
   if (!mode && foot.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l))) mode = "default mode";
   // (on a narrow screen the hint wraps: "Esc to" at the end of one line, "cancel" on the next)
-  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(lines[i] + " " + (lines[i + 1] || "").trim())) ?? -1;
+  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(lines[i] + " " + (lines[i + 1] || "").trim())) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
   // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its
@@ -1763,7 +1763,7 @@ async function sayRobust(text, p, tries = 0) {
   chat.stopAt = chat.stopTake = 0; // (a message: no longer "Interrupted"; and Claude's prompt is not taken back into the box: it is this message)
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const lines = () => { if (!term) return []; const b = term.buffer.active, out = []; for (let y = b.baseY; y < b.baseY + term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
-  if (lines().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/.test(l))) { send({ t: "in", d: "\x1b" }); await pause(700); }
+  if (lines().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/i.test(l))) { send({ t: "in", d: "\x1b" }); await pause(700); }
   const n = ++sayN, was = cur, sock = ws;
   const answer = new Promise((r) => { saidWait.set(n, r); setTimeout(() => { if (saidWait.delete(n)) r(null); }, 8000); });
   send({ t: "say", text, cancel: !!scr.ask, n });

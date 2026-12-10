@@ -2076,7 +2076,7 @@ function dialogShown(term) {
     const line = buf.getLine(i)?.translateToString(true) || "";
     if (!line.trim()) continue;
     seen++;
-    if (/(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(line)) return true;
+    if (/(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(line)) return true;
   }
   return false;
 }
@@ -4522,8 +4522,8 @@ const ckClose = (id, s) => ckKey(id, s, "\x1b", "Escape");
 function ckBoxEnd(lines) {
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
   const k = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l));
-  if (k >= near && /Esc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
-  const e = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l)); // (its keys line ends so)
+  if (k >= near && /Esc to close/i.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
+  const e = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/i.test(l)); // (its keys line ends so)
   return e >= near ? e : -1;
 }
 const ckBoxShown = (screen) => ckBoxEnd(screen.split("\n")) >= 0;
@@ -7204,7 +7204,7 @@ async function cvSend(id, t, text) {
     if (!t.alive) return;
     await pause(500);
   }
-  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
+  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)Esc to close\b/i.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
   // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
@@ -7711,7 +7711,7 @@ function askDetail(lines, qi, q) {
 // such as a login check before it starts ("… credentials? [y/n]", "Password:"): its last lines, as a question that
 // is answered in the terminal.
 function notClaudeAsk(lines, working) {
-  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(l))) return null;
+  if (working || lines.some((l, i) => /^❯/.test(l) && i > 0 && /^─{3,}/.test(lines[i - 1])) || lines.some((l) => /(^\s*|·\s*)\? for shortcuts\b/.test(l) || /(^\s*|[·(]\s*)esc to interrupt\b/i.test(l) || /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(l))) return null;
   const text = lines.map((l) => l.trim()).filter(Boolean);
   if (!text.length || !/(\[[yn]\/[yn]\]|\([yn]\/[yn]\)|[?:])$/i.test(text[text.length - 1])) return null;
   return { q: text.slice(-3).join(" ").slice(0, 400), detail: [], opts: [], other: true };
@@ -7743,7 +7743,7 @@ function cvScreenNow(term) {
     for (let i = pi + 1; i < lines.length && !/^─{10,}/.test(lines[i]); i++) out.push(lines[i]);
     input = out.map((l) => l.trim()).filter(Boolean).join(" ");
   }
-  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/.test(lines[i])) ?? -1;
+  let h = last.findLast((i) => /(^[\s│┃|]*|·\s*)Esc to cancel\b/i.test(lines[i])) ?? -1;
   const strip = (l) => l.replace(/^[\s│┃|]+|[\s│┃|]+$/g, "");
   const opts = [], CHOICE = /^(?:[❯›>]\s*)?(\d{1,2})\.\s+(.+)$/;
   // A form's last step, "Review your answers" (after its last question, or its Submit row): no hint under it; its
@@ -7850,7 +7850,7 @@ function cvScreen(t) {
 // lines: the screen; sel(y): the text of line y that has a background. Null when no panel is open (or it is /btw's box).
 function cvPanelNow(lines, sel = () => "") {
   const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
-  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/.test(l));
+  const k = lines.findLastIndex((l) => /(^|·)\s*Esc to close\s*$/i.test(l));
   if (k < 0 || k < near) return null;
   const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l)); // (its top edge)
   if (top < 0) return null;
