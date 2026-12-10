@@ -64,7 +64,7 @@ The window has these parts:
 - **New** opens the new-session page.
 - The 3 buttons adjacent to **New** set the view: sessions (⌘1), bots (⌘2), or chats (⌘3).
   A dot on a button shows that a different view has an item for you.
-- **⌕** (⌘K) opens the search box.
+- **⌕** (⌘K) opens the search window.
 - The workspace button at the top shows the list of workspaces.
 - The Cockpit button opens the Cockpit. Click it again to go back.
 - The host list at the bottom shows **This Mac** and each host.
@@ -321,13 +321,16 @@ The file panel shows a file or a folder. ⌘-click a path in a session terminal 
 
 ## Search
 
-1. Push ⌘K or click **⌕**.
+1. Push ⌘K or click **⌕**. A small search window opens in the middle, and the rest of Shelf is blurred behind it.
 2. Type the text.
 
-- Shelf finds the sessions with that text in their names.
+- Before you type, the window lists the latest sessions.
+- Shelf finds the sessions with that text in their names or folders.
 - With 3 or more characters, Shelf also finds text in the conversations. These sessions show below **In conversation**.
 - The results include the sessions of the other hosts, below the name of each host.
-- Push ⌃C to clear the box. Push Esc to close it.
+- Push ↑ and ↓ to select a session, and Enter to open it. You can also click it. The window closes.
+- Push ⌃C to clear the box. Push Esc, click outside the window, or push ⌘K again to close it.
+- The sidebar does not change while you search.
 
 ## Hosts
 

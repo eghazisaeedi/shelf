@@ -359,7 +359,7 @@ function renderList() {
   renderListHere();
   const q = $("search").value.trim().toLowerCase();
   if (q) searchOtherHosts($("list"), q);
-  else contentQ = "";
+  else if (!sfOpen()) contentQ = ""; // (the search window keeps its conversation matches)
 }
 // Search in the conversations too (3 letters or more, once typing pauses): each connection's session files, for the
 // text (tool and command output included). Sessions whose name does not match but whose conversation does are listed
@@ -377,7 +377,8 @@ function searchContent(q) {
       window.api.searchContent(q, c).then((ids) => {
         if (contentQ !== q) return; // typed on since
         contentHits.set(c, { q, ids: new Set(ids.map((sid) => (c ? `${c}::${sid}` : sid))) });
-        if (!$("list").querySelector("input")) renderList();
+        if (sfOpen()) sfRender();
+        else if (!$("list").querySelector("input")) renderList();
       }).catch(() => {});
     }
   }, 350);
@@ -4058,14 +4059,85 @@ const searchMark = () => {
   $("search-clear").classList.toggle("hidden", !on);
 };
 const clearSearch = () => { $("search").value = ""; searchMark(); renderList(); };
-// The search box shows from the ⌕ button (or ⌘K), and goes away when it is left empty.
+// Search (⌕, ⌘K): a small window in the middle, over the rest blurred. What it finds: the sessions of the sidebar's
+// kind (code, chats, bots; archived ones while the sidebar shows them) whose name or folder has the text, on every
+// connection (this one's first, the others under their names), and from 3 letters those whose conversation has it
+// ("In conversation"). Empty, it lists this connection's latest. ↑/↓ and Enter, or a click, open one; Esc, a click
+// outside, or ⌘K again close it. (The sidebar no longer filters.)
+const sfOpen = () => !$("sfind").classList.contains("hidden");
+let sfSel = 0;
 function showSearch() {
-  if ($("sidebar").classList.contains("hidden")) toggleSidebar();
-  $("search").closest(".search-item").classList.remove("hidden");
-  $("search").focus();
+  if (sfOpen()) return hideSearch();
+  $("sfind").classList.remove("hidden");
+  $("sfind-q").value = "";
+  sfSel = 0;
+  sfRender();
+  $("sfind-q").focus();
 }
-$("search-btn").onclick = () => ($("search").closest(".search-item").classList.contains("hidden") ? showSearch() : hideSearch());
-function hideSearch() { clearSearch(); $("search").closest(".search-item").classList.add("hidden"); }
+function sfHide() {
+  $("sfind").classList.add("hidden");
+  $("sfind-q").value = "";
+  $("sfind-list").replaceChildren();
+  contentQ = ""; contentHits.clear(); clearTimeout(contentTimer);
+  terms.get(activeId)?.term?.focus?.();
+}
+function sfRender() {
+  const q = $("sfind-q").value.trim().toLowerCase(), list = $("sfind-list");
+  const kind = (s) => viewOf(s) === viewMode && (s.chat || s.bot || s.archived === showArchived);
+  const groups = [];
+  if (!q) groups.push([conn, "", allSessions().filter((s) => (s.host || "") === conn && kind(s)).sort((a, b) => b.mtime - a.mtime).slice(0, 10)]);
+  else {
+    searchContent(q);
+    for (const c of [conn, ...conns().filter((x) => x !== conn)]) {
+      const named = allSessions().filter((s) => (s.host || "") === c && kind(s) && nameMatch(s, q)).sort((a, b) => b.mtime - a.mtime).slice(0, 50);
+      if (named.length) groups.push([c, c === conn ? "" : c ? hostLabel(c) : "This Mac", named]);
+      const talked = inConversation(c, q).slice(0, 50);
+      if (talked.length) groups.push([c, (c === conn ? "" : (c ? hostLabel(c) : "This Mac") + " · ") + "In conversation", talked]);
+    }
+  }
+  list.replaceChildren();
+  const rows = [];
+  for (const [c, head, items] of groups) {
+    if (head) list.append(el("div", "sfind-head", head));
+    for (const s of items) {
+      const r = el("div", "sfind-row");
+      r.append(el("span", "sfind-name", s.title || "Untitled"), el("span", "sfind-where", s.chat || s.bot ? "" : "\u200e" + tildePath(s) + "\u200e"));
+      const st = statusOf(s.id), d = st ? statusDot(s.id, st) : el("span", "dot");
+      r.prepend(d); // (as the sidebar shows it; none: an empty space, so the names line up)
+      r.onmousemove = () => { if (sfSel !== rows.indexOf(r)) { sfSel = rows.indexOf(r); sfMark(); } };
+      r.onclick = () => sfGo(c, s);
+      r.sfGo = () => sfGo(c, s);
+      rows.push(r);
+      list.append(r);
+    }
+  }
+  if (!rows.length) list.append(el("div", "sfind-empty", q ? (q.length < 3 ? "No matching sessions" : contentHits.size < conns().length ? "Searching…" : "No matches") : "No sessions yet"));
+  sfSel = Math.min(sfSel, Math.max(0, rows.length - 1));
+  sfMark();
+}
+function sfMark() {
+  const rows = [...$("sfind-list").querySelectorAll(".sfind-row")];
+  rows.forEach((r, i) => r.classList.toggle("on", i === sfSel));
+  rows[sfSel]?.scrollIntoView({ block: "nearest" });
+}
+function sfGo(c, s) {
+  sfHide();
+  lastActive.set(c, s.id); // what the connection opens with
+  lastSplit.delete(c);
+  if (c !== conn) return selectConn(c); // (it opens it)
+  if (activeId !== s.id) openSession(s.id);
+}
+$("sfind-q").oninput = () => { sfSel = 0; sfRender(); };
+$("sfind-q").onkeydown = (e) => {
+  const n = $("sfind-list").querySelectorAll(".sfind-row").length;
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); sfHide(); }
+  else if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (n) { sfSel = (sfSel + (e.key === "ArrowDown" ? 1 : -1) + n) % n; sfMark(); } }
+  else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("sfind-list").querySelectorAll(".sfind-row")[sfSel]?.sfGo(); }
+  else if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === "KeyC") { e.preventDefault(); $("sfind-q").value = ""; sfSel = 0; sfRender(); } // as at a shell prompt
+};
+$("sfind").onmousedown = (e) => { if (e.target === $("sfind")) { e.preventDefault(); sfHide(); } };
+$("search-btn").onclick = () => showSearch();
+function hideSearch() { clearSearch(); $("search").closest(".search-item").classList.add("hidden"); if (sfOpen()) sfHide(); }
 $("search").addEventListener("blur", () => { if (!$("search").value) setTimeout(() => { if (document.activeElement !== $("search") && !$("search").value) $("search").closest(".search-item").classList.add("hidden"); }, 150); });
 $("search").oninput = () => { searchMark(); renderList(); };
 $("search-clear").onmousedown = (e) => e.preventDefault(); // the search box keeps the focus
@@ -5972,6 +6044,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.463.0", items: [
+    "Search (⌘K or ⌕) opens a small window in the middle, with the rest of Shelf blurred. ↑/↓ and Enter (or a click) open a session; Esc or a click outside closes it. The sidebar no longer filters while you search.",
+  ] },
   { v: "1.462.0", items: [
     "Chat: a background task that ends (a shell, an agent) shows its summary, with ✓ done, ✗ failed or ■ stopped.",
     "Chat: a check-back Claude sets (/loop) shows when and why (\"Will check back in 20 min (at 2:35 PM)\"), then \"Woke up\" when it comes.",
