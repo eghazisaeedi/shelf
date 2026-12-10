@@ -6044,6 +6044,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.464.0", items: [
+    "Chat view (Mac and phone): the pictures in your messages show as small thumbnails above the text, also for those sent from the terminal and long ago. Click or touch one to see it whole.",
+    "A message with a picture shows its thumbnail at once while it is on its way, instead of \"[1 file]\".",
+  ] },
   { v: "1.463.0", items: [
     "Search (⌘K or ⌕) opens a small window in the middle, with the rest of Shelf blurred. ↑/↓ and Enter (or a click) open a session; Esc or a click outside closes it. The sidebar no longer filters while you search.",
   ] },
@@ -7151,8 +7155,10 @@ function cvMake(id, t) {
     if (typed && cv.hist[cv.hist.length - 1] !== typed) cv.hist.push(typed);
     cv.histAt = -1;
     // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
-    if (!typed.startsWith("/")) cv.pending.push({ t: (cv.files.length ? `[${cv.files.length === 1 ? "1 file" : cv.files.length + " files"}] ` : "") + typed, match: typed || text, at: Date.now(), q: !!cv.scr.working }); // (q: sent while Claude works: it waits in its queue)
-    for (const f of cv.files) if (f.url) URL.revokeObjectURL(f.url);
+    // (its pictures as thumbnails; other files as "[2 files]")
+    const imgs = cv.files.filter((f) => f.url).map((f) => f.url), other = cv.files.length - imgs.length;
+    if (!typed.startsWith("/")) cv.pending.push({ t: (other ? `[${other === 1 ? "1 file" : other + " files"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!cv.scr.working }); // (q: sent while Claude works: it waits in its queue)
+    for (const f of cv.files) if (f.url?.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
     cv.files = [];
     cvFiles(t);
     ta.value = "";
@@ -7567,7 +7573,8 @@ function cvRender(t, toEnd) {
     const d = el("div", it.who === "me" ? "cv-msg me" : it.who === "thought" ? "cv-msg sum" : "cv-msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
-    if (it.who === "me") cvMeText(d, it.t);
+    if (it.who === "me" && it.imgs?.length) { cvThumbs(t, d, it.imgs, it.ref); cvMeText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
+    else if (it.who === "me") cvMeText(d, it.t);
     else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); }
     return d;
   });
@@ -7586,6 +7593,7 @@ function cvRender(t, toEnd) {
   for (const p of cv.pending) {
     // (sent while Claude worked: grey, as a queued one, until its conversation shows it queued)
     const d = el("div", "cv-msg me" + (p.ok ? "" : " pending") + (p.q && !p.lost ? " queued" : "") + (p.lost ? " lost" : ""), p.t); // (p.ok: Claude has it, see cvScreen)
+    if (p.imgs?.length) cvThumbs(t, d, p.imgs.map((src) => ({ src }))); // (the pictures you added, from here)
     if (p.lost) { // not in the conversation 30 s on, Claude free: lost (a box took it, say). Click: back in the box.
       d.append(el("div", "cv-lost", "Not sent · click to put it back in the box"));
       // (and out of Claude's prompt, when it sits there unsent: else sent again, it went twice, run together)
@@ -7636,6 +7644,37 @@ function cvCopyButtons(d) {
 }
 // Your message's text, its images (their paths) as a small picture mark and "Image": the path on hover.
 const CV_IMG_MARK = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m14 11-3.5-3.5L4 13"/></svg>';
+// Your pictures in a message: small, in a row above its text. A click shows one whole over the window (its thumbnail
+// first, then the picture itself, asked of the transcript: see chatImage in main.js); Esc or a click closes it. One too
+// large to send small (a headless server's): a tile with a picture mark.
+function cvThumbs(t, d, imgs, ref) {
+  const row = el("div", "cv-thumbs");
+  imgs.forEach((m, i) => {
+    const b = el("button", "cv-thumb" + (m.src ? "" : " big"));
+    b.type = "button";
+    b.title = "Show the picture";
+    if (m.src) { const img = el("img"); img.src = m.src; img.alt = "Image"; b.append(img); }
+    else { b.innerHTML = CV_IMG_MARK; b.append(el("span", "", "Image")); }
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const show = cvViewImage(m.src);
+      if (ref) window.api.chatImage(cvKey(t), ref, i).then((src) => show(src)).catch(() => {});
+    };
+    row.append(b);
+  });
+  d.prepend(row);
+}
+function cvViewImage(src) {
+  const wrap = el("div", "cv-imgview"), img = el("img");
+  if (src) img.src = src;
+  wrap.append(img);
+  const close = () => { wrap.remove(); document.removeEventListener("keydown", esc, true); };
+  const esc = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } };
+  wrap.onclick = close;
+  document.addEventListener("keydown", esc, true);
+  document.body.append(wrap);
+  return (s) => { if (s && wrap.isConnected) img.src = s; };
+}
 function cvMeText(d, text) {
   const re = /(?:^|(?<=\s))\/(?:\\.|\S)+\.(png|jpe?g|gif|webp|heic)\b/gi;
   let at = 0, m;

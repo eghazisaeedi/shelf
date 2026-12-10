@@ -4476,6 +4476,7 @@ function phoneConn(ws) {
       if (!c[k]) { c[k] = true; chat(m).catch(() => {}).finally(() => { c[k] = false; }); }
     }
     else if (m.t === "say") sayText(m).catch(() => {});
+    else if (m.t === "img") chatImage(c.viewing || "", c, m.uuid, m.i).then((src) => say({ t: "img", n: m.n, src }), () => say({ t: "img", n: m.n, src: "" }));
     else if (m.t === "mode") { if (!c.modeBusy) { c.modeBusy = true; mode(m).catch(() => {}).finally(() => { c.modeBusy = false; }); } }
     else if (m.t === "talk") { if (m.on) talk.start(); else talk.stop(true); }
     else if (m.t === "ta") talk.audio(m.d); // (the microphone's sound)
@@ -4840,6 +4841,7 @@ async function readChat(p, id, m, holder) {
 }
 // A window's chat views (see readChat): their files, by window and session.
 const winChat = new Map();
+ipcMain.handle("chat-image", (e, id, uuid, i) => chatImage(String(id || ""), winChat.get(e.sender.id + "|" + id), uuid, i));
 ipcMain.handle("chat-read", (e, id, m) => {
   const k = e.sender.id + "|" + id;
   if (!winChat.has(k)) winChat.set(k, {});
@@ -4897,6 +4899,42 @@ ipcMain.handle("chat-view-set", (_e, on) => {
 // Claude Code's own notes, not something you wrote: it starts with one of its tags, which have a "-" or "_" in their
 // name ("<command-name>", "<task-notification>", "<bash-input>", "<agent-message from=…>"). (Any text that starts
 // with "<" was taken for one: a pasted HTML page or XML was left out.)
+// Your pictures in a message (Claude Code keeps each in the transcript, whole): a small copy for the chat, at most
+// 320 px on its long side (JPEG). Under plain Node (the headless server: no image tools) the picture itself when it is
+// under about 300 KB, else { big: true } (the chat shows a tile; a click asks for the picture, see chatImage).
+const chatThumbs = new Map(); // a picture's mark -> its thumbnail (the transcript is read again and again)
+function chatThumb(x) {
+  const src = x && x.source, b64 = src && src.type === "base64" ? String(src.data || "") : "";
+  const mt = /^image\/(png|jpeg|gif|webp)$/.test(src?.media_type) ? src.media_type : "image/png";
+  if (!b64) return { big: true };
+  const k = b64.length + ":" + b64.slice(0, 100) + b64.slice(-100);
+  if (chatThumbs.has(k)) return chatThumbs.get(k);
+  let v = null;
+  try {
+    const im = nativeImage.createFromBuffer(Buffer.from(b64, "base64"));
+    if (im && im.isEmpty() === false) {
+      const { width: w, height: h } = im.getSize(), s = Math.min(1, 320 / Math.max(w, h, 1));
+      v = { src: "data:image/jpeg;base64," + im.resize({ width: Math.max(1, Math.round(w * s)), height: Math.max(1, Math.round(h * s)), quality: "good" }).toJPEG(80).toString("base64") };
+    }
+  } catch {}
+  if (!v) v = b64.length <= 400000 ? { src: `data:${mt};base64,${b64}` } : { big: true };
+  chatThumbs.set(k, v);
+  if (chatThumbs.size > 300) chatThumbs.delete(chatThumbs.keys().next().value);
+  return v;
+}
+// A picture whole (its thumbnail clicked): from the line of its message (by its uuid) in the transcript the chat reads.
+async function chatImage(id, holder, uuid, i) {
+  const f = holder && holder.chatFile && holder.chatFile.id === id ? holder.chatFile.f : "";
+  if (!f || !/^[0-9a-f-]{36}$/i.test(String(uuid)) || !(Number(i) >= 0)) return "";
+  const host = id.includes("::") ? id.split("::")[0] : "", pat = `"uuid":"${uuid}"`;
+  const out = host ? (await ssh(host, `grep -m1 -F ${shq(pat)} ${shq(f)}`)).out
+    : await new Promise((res) => execFile("grep", ["-m1", "-F", pat, f], { maxBuffer: 256 << 20 }, (_e, o) => res(o || "")));
+  try {
+    const e = JSON.parse(String(out).split("\n")[0]), b = e.message.content.filter((x) => x && x.type === "image")[Number(i)];
+    const mt = /^image\/(png|jpeg|gif|webp)$/.test(b.source.media_type) ? b.source.media_type : "image/png";
+    return b.source.type === "base64" && b.source.data ? `data:${mt};base64,${b.source.data}` : "";
+  } catch { return ""; }
+}
 function unpasted(c) { return String(c || "").replace(/<\/?pasted_content[^>]*>/g, "").trim(); }
 function ccNote(t) { return /^<[a-z]+(?:[-_][a-z]+)+[\s>\/]/i.test(t); }
 function chatItems(text) {
@@ -5015,6 +5053,9 @@ function chatItems(text) {
       const cmd = at(/<command-name>([^<]*)<\/command-name>/);
       if (cmd) t = (cmd[1] + " " + ((/<command-args>([^<]*)<\/command-args>/.exec(t) || [])[1] || "")).trim();
       else if (ccNote(t)) continue;
+      // (its pictures: thumbnails, and its uuid to ask for one whole)
+      const imgs = Array.isArray(body) ? body.filter((x) => x && x.type === "image").map(chatThumb) : [];
+      if (imgs.length) { if (!t) t = imgs.map((_, i) => `[Image #${i + 1}]`).join(" "); out.push({ who: "me", t, ts, imgs, ref: e.uuid }); continue; }
       if (t && wake && ts >= wake.due - 120000 && (t === wake.prompt || (e.origin && e.origin.kind && e.origin.kind !== "human"))) { wake = null; ev("wake", "Woke up", ts); continue; }
       if (t) out.push({ who: "me", t, ts });
     } else if (e.type === "assistant" && Array.isArray(body)) {

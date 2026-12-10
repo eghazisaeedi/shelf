@@ -127,6 +127,7 @@ contextBridge.exposeInMainWorld("api", {
   ckOthers: call("ck-others"),
   statusReport: (m) => ipcRenderer.send("status-report", m),
   chatRead: call("chat-read"),
+  chatImage: call("chat-image"),
   chatSay: call("chat-say"),
   chatViewGet: call("chat-view-get"),
   chatViewSet: call("chat-view-set"),

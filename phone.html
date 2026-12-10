@@ -176,6 +176,14 @@
   .msg.me.lost { opacity: .85; }
   .q-acts { display: flex; gap: 8px; margin-top: 8px; }
   .q-acts button { height: 32px; padding: 0 14px; font-size: 14px; color: var(--sand-hi); background: transparent; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, transparent); border-radius: 16px; }
+  .thumbs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 2px 0 6px; }
+  .thumbs:last-child { margin-bottom: 2px; }
+  .thumb { padding: 0; border: none; background: none; border-radius: 8px; overflow: hidden; line-height: 0; }
+  .thumb img { display: block; height: 110px; max-width: 200px; object-fit: cover; border-radius: 8px; }
+  .thumb.big { width: 110px; height: 110px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(255, 255, 255, .06); color: #8a8a8a; font-size: 12px; line-height: 1; }
+  .thumb.big svg { width: 26px; height: 26px; }
+  .imgview { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .85); }
+  .imgview img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
   .img { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); color: var(--slate-hi); font-size: 13px; }
   .tag { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--sand-hi); margin-bottom: 2px; }
   .wait-note { margin-top: 4px; font-size: 12px; color: var(--dim); }
@@ -486,6 +494,7 @@ function onMessage(m) {
   else if (m.t === "data") { if (term) term.write(m.d.replace(/\u23fa\ufe0f?/g, "\u25cf")); } // ⏺ (before Claude's replies): iOS draws it as an emoji; ● instead
   else if (m.t === "exit") ended();
   else if (m.t === "photo") photoSent(m);
+  else if (m.t === "img") { const show = imgWait.get(m.n); imgWait.delete(m.n); show?.(m.src); }
   else if (m.t === "new") made(m);
   else if (m.t === "cleared") { if (cur && cur.id === m.old) { cur.id = m.id; chat.items = []; chat.from = -1; chat.start = 0; chat.loaded = false; chat.busy = false; chat.pending = []; chat.unqueued.clear(); scr.sig = ""; renderChat(true); pollChat(); } } // (/clear: the new conversation)
   else if (m.t === "usage") usageShow(m.items);
@@ -1270,7 +1279,8 @@ function renderChat(toEnd) {
     const d = el("div", it.who === "me" ? "msg me" : it.who === "thought" ? "msg sum" : "msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see meText)
-    if (it.who === "me") meText(d, it.t);
+    if (it.who === "me" && it.imgs?.length) { thumbs(d, it.imgs, it.ref); meText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
+    else if (it.who === "me") meText(d, it.t);
     else { d.innerHTML = md(it.t); copyButtons(d); }
     return d;
   });
@@ -1289,6 +1299,7 @@ function renderChat(toEnd) {
   for (const p of chat.pending) {
     // (sent while Claude worked: grey, as a queued one, until its conversation shows it queued)
     const d = el("div", "msg me" + (p.ok ? "" : " pending") + (p.q && !p.lost ? " queued" : "") + (p.lost ? " lost" : ""), p.t); // (p.ok: Claude has it, see readScreen)
+    if (p.imgs?.length) thumbs(d, p.imgs.map((src) => ({ src }))); // (the photos you added, from this phone)
     if (p.lost) { // not in the conversation 30 s on, Claude free: lost (a box took it, say). Touch: back in the box.
       d.append(el("div", "lost-note", "Not sent · touch to put it back in the box"));
       d.onclick = () => {
@@ -1429,6 +1440,34 @@ async function editQueue(texts) {
 }
 // Your message's text, its images (their paths) as a small picture mark and "Image": the path on hover.
 const IMG_MARK = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m14 11-3.5-3.5L4 13"/></svg>';
+// Your pictures in a message: small, in a row above its text. A touch shows one whole (its thumbnail first, then the
+// picture itself, asked of Shelf: { t: "img" }); a touch closes it. One too large to send small: a tile.
+let imgN = 0;
+const imgWait = new Map(); // n -> show
+function thumbs(d, imgs, ref) {
+  const row = el("div", "thumbs");
+  imgs.forEach((m, i) => {
+    const b = el("button", "thumb" + (m.src ? "" : " big"));
+    b.type = "button";
+    if (m.src) { const img = el("img"); img.src = m.src; img.alt = "Image"; b.append(img); }
+    else { b.innerHTML = IMG_MARK; b.append(el("span", "", "Image")); }
+    b.onclick = (e) => {
+      e.stopPropagation();
+      const show = viewImage(m.src);
+      if (ref) { const n = ++imgN; imgWait.set(n, show); send({ t: "img", n, uuid: ref, i }); }
+    };
+    row.append(b);
+  });
+  d.prepend(row);
+}
+function viewImage(src) {
+  const wrap = el("div", "imgview"), img = el("img");
+  if (src) img.src = src;
+  wrap.append(img);
+  wrap.onclick = () => wrap.remove();
+  document.body.append(wrap);
+  return (s) => { if (s && wrap.isConnected) img.src = s; };
+}
 function meText(d, text) {
   const re = /(?:^|(?<=\s))\/(?:\\.|\S)+\.(png|jpe?g|gif|webp|heic)\b/gi;
   let at = 0, m;
@@ -1744,10 +1783,12 @@ $("chatbar").onsubmit = (e) => {
   if (!text) { if (scr.working) { if (!scr.ask) { chat.stopAt = chat.stopTake = Date.now(); showWorking(); } send({ t: "in", d: "\x1b" }); } return; }
   if (!ws || ws.readyState !== 1) { note("Not connected: the message stays in the box. Send it again once connected."); return; } // (else lost)
   // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
-  const pend = typed.startsWith("/") ? null : { t: (files.length ? `[${files.length === 1 ? "1 photo" : files.length + " photos"}] ` : "") + typed, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
+  // (its photos as thumbnails; any without one as "[1 photo]")
+  const imgs = files.filter((f) => f.url).map((f) => f.url), other = files.length - imgs.length;
+  const pend = typed.startsWith("/") ? null : { t: (other ? `[${other === 1 ? "1 photo" : other + " photos"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
   if (pend) chat.pending.push(pend);
   sayRobust(text, pend);
-  for (const f of files) if (f.url) URL.revokeObjectURL(f.url);
+  for (const f of files) if (f.url) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
   files = [];
   showFiles();
   $("say").value = "";
