@@ -479,7 +479,8 @@ body.resizing .xterm { pointer-events: none; }
 .conn-pick:hover { background: var(--hover); }
 .conn-pick .conn-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: none; font-weight: 500; }
 .conn-pick .caret { color: var(--dim); flex: none; margin-left: -2px; }
-.conn-pick .conn-gap { flex: 1; }
+.conn-pick { width: fit-content; max-width: 100%; }
+.conn-pick .conn-gap { display: none; }
 .conn-ico { flex: none; color: var(--dim); }
 .conn-ico svg { display: block; }
 .conn-ico .lt { fill: var(--faint); }

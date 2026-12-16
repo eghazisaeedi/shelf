@@ -4188,7 +4188,7 @@ function renderConns() {
     btn.append(ico);
   }
   btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "This Mac"));
-  btn.insertAdjacentHTML("beforeend", '<svg class="caret" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.25 8 3.5l3 2.75M5 9.75l3 2.75 3-2.75"/></svg>');
+  btn.insertAdjacentHTML("beforeend", '<svg class="caret" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>');
   btn.append(el("span", "conn-gap"));
   // Red: another host is not connected; sand or blue: a session elsewhere needs you or finished.
   if (hosts.some((h) => h !== conn && down(h))) btn.append(el("span", "conn-dot off"));
@@ -6063,6 +6063,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.468.0", items: [
+    "The connection button at the bottom of the sidebar has one larger ⌄ after the name, instead of the small double arrow, and its hover fits the name instead of the whole bar.",
+  ] },
   { v: "1.467.0", items: [
     "Talk reconnects after its connection drops, instead of staying on with no voice.",
     "A terminal without tmux (the side terminal, say) ends \"yes | head\" and the like cleanly, without \"Broken pipe\".",
