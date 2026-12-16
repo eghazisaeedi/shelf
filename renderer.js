@@ -1023,10 +1023,12 @@ async function toggleKeepAlive(s, on) {
   if (s.host && t?.alive) {
     const r = await (on ? window.api.remoteKeepOn : window.api.remoteKeepOff)(s.host, s.sid);
     if (r.ok) { await window.api.setKeepAlive(s.id, on); pollRemote(); return; }
+    if (!on && inTmux) return alert(`Keep running could not be turned off for "${s.title}": ${(r.error || "the host did not answer").split("\n").pop()}. Try again.`); // (not stopped: it is open here)
   }
   if (!s.host && t?.alive) { // tried whether or not Shelf already knows it is kept (it fails harmlessly)
     const r = await window.api.localKeepSwitch(s.id, on);
     if (r.ok) { await window.api.setKeepAlive(s.id, on); pollLive(); return; }
+    if (!on && inTmux) return alert(`Keep running could not be turned off for "${s.title}"${r.error ? ": " + r.error : ""}. Try again.`); // (not stopped: it is open here)
   }
   if (on && t?.alive && !inTmux) {
     if (!confirm(`To keep "${s.title}" running, Claude restarts on ${s.host ? s.label : "this Mac"}. The conversation is kept. Continue?`)) return;
@@ -2183,7 +2185,7 @@ window.api.onTermExit((id, code) => {
   if (t.host) setTimeout(pollRemote, 1500);
   // Its connection dropped (not stopped, not a failed sign-in): connected again by itself, after 2, 5, 10, 30 s, then
   // every minute (from 2 s again once a connection held for a minute).
-  if (t.host && code === 255 && !stopped && !authFailed) t.retryTimer = setTimeout(() => { if (terms.get(id) === t && !t.alive) resume(id); }, retryIn(t) * 1000);
+  if (t.host && code === 255 && !stopped && !authFailed) t.retryTimer = setTimeout(() => { const cur = [...terms].find(([, x]) => x === t)?.[0]; if (cur && !t.alive) resume(cur); }, retryIn(t) * 1000); // (its key now: /clear can move it, see followClear)
   running.delete(id);
   renderList();
   if (t.cv) cvScreen(t);
@@ -3105,7 +3107,13 @@ $("prompt").addEventListener("paste", async (e) => {
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", (e) => e.preventDefault());
 
-const startHome = () => (homeKind === "chat" ? openChat($("prompt").value.trim()) : homeKind === "bot" ? newBot() : startNew());
+let homeStarting = false; // (sent twice while the first one starts, a host's answer say: started once)
+const startHome = () => {
+  if (homeStarting) return;
+  homeStarting = true;
+  Promise.resolve().then(() => (homeKind === "chat" ? openChat($("prompt").value.trim()) : homeKind === "bot" ? newBot() : startNew()))
+    .catch((e) => console.error(e)).finally(() => { homeStarting = false; });
+};
 $("send-btn").onclick = startHome;
 $("prompt").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); startHome(); }
@@ -3663,7 +3671,8 @@ function renderMarkdown(text, file, cwd, host) {
       if (/^[a-z][\w+.-]*:/i.test(href)) { if (/^https?:|^mailto:/i.test(href)) window.api.openUrl(href); return; }
       if (href.startsWith("#")) return box.querySelector(`[id="${CSS.escape(decodePath(href.slice(1)))}"]`)?.scrollIntoView();
       const [p] = href.split("#");
-      openFile(p.startsWith("/") || p.startsWith("~") ? p : dirOf(file) + "/" + decodePath(p), 0, cwd, host);
+      const q = decodePath(p); // (marked encodes it: "My%20Notes.md")
+      openFile(q.startsWith("/") || q.startsWith("~") ? q : dirOf(file) + "/" + q, 0, cwd, host);
     };
   }
   // Images in files beside it: read like any file. Web images do not load (no requests from Shelf's window).
@@ -3671,7 +3680,7 @@ function renderMarkdown(text, file, cwd, host) {
     const src = img.getAttribute("src");
     img.removeAttribute("src");
     if (/^[a-z][\w+.-]*:/i.test(src)) { img.replaceWith(el("span", "note", img.alt || src)); continue; }
-    window.api.readPath(src.startsWith("/") || src.startsWith("~") ? src : dirOf(file) + "/" + decodePath(src), cwd, host)
+    window.api.readPath(decodePath(src).startsWith("/") || decodePath(src).startsWith("~") ? decodePath(src) : dirOf(file) + "/" + decodePath(src), cwd, host)
       .then((r) => { if (r.kind === "image") img.src = r.url; else img.replaceWith(el("span", "note", img.alt || src)); });
   }
   return box;
@@ -4170,14 +4179,22 @@ function renderConns() {
   };
   const btn = el("div", "conn-pick");
   btn.title = conn || "This Mac";
-  btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "This Mac"));
-  // Red: a remote host is not connected (this one, or another in the list).
   const down = (h) => !!(h && remote.get(h)?.error);
-  if (hosts.some(down)) btn.append(el("span", "conn-dot off"));
+  // A host has a server icon with two lights: green connected, red not, grey while it connects. (This Mac: none.)
+  const live = !conn ? "on" : down(conn) ? "off" : hostListed.has(conn) ? "on" : ""; // (listed once: connected)
+  if (conn) {
+    const ico = el("span", "conn-ico " + live);
+    ico.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.5"/><circle class="lt" cx="5" cy="4.75" r="1" stroke="none"/><circle class="lt" cx="5" cy="11.25" r="1" stroke="none"/></svg>';
+    btn.append(ico);
+  }
+  btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "This Mac"));
+  btn.insertAdjacentHTML("beforeend", '<svg class="caret" viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6.25 8 3.5l3 2.75M5 9.75l3 2.75 3-2.75"/></svg>');
+  btn.append(el("span", "conn-gap"));
+  // Red: another host is not connected; sand or blue: a session elsewhere needs you or finished.
+  if (hosts.some((h) => h !== conn && down(h))) btn.append(el("span", "conn-dot off"));
   const others = conns().filter((h) => h !== conn).map(needs);
   const elsewhere = others.includes("input") ? "input" : others.includes("done") ? "done" : null;
   if (elsewhere) btn.append(el("span", "conn-dot " + elsewhere));
-  btn.append(el("span", "caret", "▾"));
   btn.onclick = (e) => {
     if (menuClosedFor === "conn") return; // its menu was open: this click closed it
     const label = (h) => (h === conn ? "✓ " : "\u2003") + (h ? hostLabel(h) : "This Mac") +
@@ -4259,6 +4276,7 @@ let helpFind = null; // while the help is open: what the Find menu items do
 async function showHelp() {
   if (document.querySelector(".help-pop")) return;
   const r = await window.api.helpText().catch(() => null);
+  if (document.querySelector(".help-pop")) return; // (opened twice before the text came)
   if (!r?.text) return alert("Shelf's help was not found.");
   const wrap = el("div", "help-pop"), box = el("div", "help-box"), body = el("div", "help-body");
   const md = renderMarkdown(r.text, r.file, "/", "");
@@ -4737,7 +4755,7 @@ setInterval(() => {
 const ckOurs = (screen) => {
   const lines = screen.split("\n"), f = ckBoxEnd(lines);
   const q = f < 0 ? "" : lines.slice(0, f).findLast((l) => /\/btw\b/.test(l)) || "";
-  return q.includes(CK_ASK.slice(5, 40)) ? "summary" : q.includes(CK_LINKS_ASK.slice(5, 40)) ? "links" : "";
+  return q.includes(CK_ASK.slice(5, 30)) ? "summary" : q.includes(CK_LINKS_ASK.slice(5, 30)) ? "links" : "";
 };
 setInterval(async () => {
   if (!ck || ckBusy) return;
@@ -5014,6 +5032,7 @@ function cronField(f, lo, hi) {
     const m = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/.exec(part.trim());
     if (!m) return null;
     const a = m[1] === "*" ? lo : Number(m[2]), b = m[1] === "*" ? hi : m[3] !== undefined ? Number(m[3]) : m[4] ? hi : a, step = Number(m[4] || 1);
+    if (!(step >= 1)) return null; // ("*/0": no values, not an endless loop)
     for (let v = a; v <= b; v += step) out.add(v);
   }
   return out;
@@ -5094,7 +5113,7 @@ function ckJobMenu(ev, n) {
   ckTipHide();
   const j = n.job;
   showMenu(ev, [n.owner || j.temp ? { info: n.owner ? "Its session runs: ask it there to delete this job" : "Session only: open its session and ask it there to delete this job" } : { label: "Delete scheduled job…", danger: true, run: async () => {
-    if (!confirm(`Delete the scheduled job "${cronShort(j.cron, j.recurring)}" from ${j.file}?\n\n${j.prompt.slice(0, 200)}`)) return;
+    if (!confirm(`Delete the scheduled job "${cronShort(j.cron, j.recurring)}" from ${j.file}?\n\n${(j.prompt || "").slice(0, 200)}`)) return;
     if (!(await window.api.durableJobDelete(j.host, j.file, j.id))) return alert(`Shelf could not delete it from ${j.file}.`);
     if (j.host) pollHost(j.host); else ckReadJobs();
   } }]);
@@ -6044,6 +6063,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.466.0", items: [
+    "The connection button shows a host with a small server picture and a light: green connected, red not.",
+    "Phone: /usage, /cost and /status show their card in chat view again, and the workspace picker keeps its list.",
+    "Turning Keep running off for a session that is open no longer offers to stop it when the switch fails.",
+    "Many smaller fixes: Talk turned off while starting stays off, hosts whose shell prints a greeting work everywhere, a job with \"*/0\" no longer freezes the Cockpit, and more.",
+  ] },
   { v: "1.465.0", items: [
     "The connection picker at the bottom of the sidebar is flat, without a border; it and the archive button next to it get a soft background when the pointer is on them.",
   ] },
@@ -7601,7 +7626,9 @@ function cvRender(t, toEnd) {
       d.append(el("div", "cv-lost", "Not sent · click to put it back in the box"));
       // (and out of Claude's prompt, when it sits there unsent: else sent again, it went twice, run together)
       d.onclick = () => {
-        cv.pending.splice(cv.pending.indexOf(p), 1);
+        const at = cv.pending.indexOf(p);
+        if (at < 0) return cvRender(t); // (already taken back: see cvTakenBack)
+        cv.pending.splice(at, 1);
         const id = cvKey(t), input = cvScreenNow(t.term).input;
         if (id && cvInPrompt(input, p.match)) window.api.termWrite(id, "\x05" + "\x15".repeat(Math.ceil(input.length / 40) + 2));
         cvInsert(t, p.match);
@@ -8068,9 +8095,10 @@ function cvTakenBack(t, text) {
   const cv = t.cv;
   const norm = (x) => x.replace(/\s+/g, " ").trim().slice(0, 40), want = norm(text);
   if (!want) return;
+  const was = cv.pending.length;
   cv.pending = cv.pending.filter((p) => norm(p.match || p.t) !== want);
   const i = cv.items.findLastIndex((it) => it.who === "me");
-  if (i < 0 || cv.items.slice(i + 1).some((it) => it.who === "claude") || norm(cv.items[i].t) !== want) return;
+  if (i < 0 || cv.items.slice(i + 1).some((it) => it.who === "claude") || norm(cv.items[i].t) !== want) return void (cv.pending.length !== was && cvRender(t));
   (cv.takenBack ||= new Set()).add(`${cv.items[i].ts}|${cv.items[i].t}`);
   cvRender(t);
 }
@@ -8090,7 +8118,7 @@ function cvGoIcon(t) {
 // sound, played here). In a session, what you say goes to Claude as it is, and you hear Claude's answer. The voice
 // itself only opens and starts sessions (see talkEngine in main.js). Speak over it and it stops.
 const vox = { able: false, on: false, wait: false, ctx: null, stream: null, src: null, node: null, mute: null,
-  base: 0, played: 0, rs: null, br: null, ts: null, flush: 0, playing: [], lineTimer: 0 }; // (base, played, rs, br, ts, flush: the voice's stream as it plays, see voxPlay)
+  base: 0, played: 0, rs: null, br: null, ts: null, flush: 0, playing: [], lineTimer: 0, gen: 0 }; // (base, played, rs, br, ts, flush: the voice's stream as it plays, see voxPlay)
 function voxShow() {
   const b = $("talk-btn");
   b.classList.toggle("hidden", !vox.able);
@@ -8110,17 +8138,23 @@ function voxLine(text) {
 async function voxBegin() {
   if (vox.on || vox.wait) return;
   vox.wait = true;
+  const gen = ++vox.gen; // (stopped and started again meanwhile: this start's microphone is let go, not kept running)
   voxShow();
+  let stream = null, ctx = null;
+  const drop = () => { if (stream) for (const tr of stream.getTracks()) tr.stop(); if (ctx) ctx.close().catch(() => {}); };
   try {
     if (!(await window.api.talkMic())) throw Object.assign(new Error("denied"), { name: "NotAllowedError" });
-    vox.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    vox.ctx = new AudioContext(); // (once the microphone runs: see the phone page)
-    await vox.ctx.resume().catch(() => {});
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    ctx = new AudioContext(); // (once the microphone runs: see the phone page)
+    await ctx.resume().catch(() => {});
   } catch (e) {
+    drop();
+    if (gen !== vox.gen) return;
     voxEnd();
     return voxLine(e && e.name === "NotAllowedError" ? "Shelf has no access to the microphone. Allow it in System Settings > Privacy & Security > Microphone." : "The microphone did not start: " + ((e && e.message) || e));
   }
-  if (!vox.wait) return voxEnd(); // (stopped meanwhile)
+  if (gen !== vox.gen || !vox.wait) { drop(); return gen === vox.gen ? voxEnd() : undefined; } // (stopped meanwhile)
+  vox.stream = stream; vox.ctx = ctx;
   for (const tr of vox.stream.getAudioTracks()) tr.onended = () => { window.api.talkSend({ t: "talk", on: false }); voxEnd(); };
   window.api.talkSend({ t: "talk", on: true });
 }
@@ -8281,6 +8315,7 @@ function voxHush() {
   vox.played = 0;
 }
 function voxEnd() {
+  vox.gen++;
   voxHush();
   if (vox.node) vox.node.onaudioprocess = null;
   for (const n of [vox.src, vox.node, vox.mute]) { try { if (n) n.disconnect(); } catch {} }

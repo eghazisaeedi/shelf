@@ -105,7 +105,7 @@ A row can also show these symbols:
 - **Cup**: the session keeps the Mac awake while it runs.
 
 The host list and the view buttons show the same dots. These dots are for the items that you do not see.
-A red dot on the host list shows that Shelf cannot connect to a host.
+When the connection button at the bottom of the sidebar shows a host, a small server picture with a light is next to its name: green when Shelf is connected to it, red when it cannot connect, and grey while it connects. A red dot next to it shows that Shelf cannot connect to another host.
 On the Mac, Shelf does not send notifications: the dots give the status. The phone page can send them (refer to [Phone access](#phone-access)).
 
 ## Sessions

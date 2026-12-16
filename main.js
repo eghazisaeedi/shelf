@@ -447,7 +447,7 @@ function listSessions(config) {
     out.push({
       id,
       cwd: where, // where Claude finds it with --resume (see sessionFolder)
-      title: (shelfName(id, i.custom) || i.custom || i.ai || i.first).split(/\s+/).join(" "),
+      title: (shelfName(id, i.custom) || i.custom || i.ai || i.first || state.names[id] || "").split(/\s+/).join(" "),
       named: !!i.custom, ai: !!i.ai, // Claude has a name for it (/rename), or a title of its own: see syncNames in renderer.js
       mtime: st.mtimeMs, size: st.size, // size: how long the conversation is (see homeDots in renderer.js)
       pinned: state.pins.includes(id), pinOrder: state.pins.indexOf(id),
@@ -509,7 +509,7 @@ function scanActivity(line, c) {
   if (line.includes('"toolUseResult"') && (line.includes('"humanSchedule"') || line.includes('"toolUseResult":{"id"'))) {
     try {
       const r = JSON.parse(line).toolUseResult;
-      if (r && r.id && r.humanSchedule !== undefined) { if (!r.durable) c.cron.set(r.id, r.recurring ? ts + CRON_MAX_AGE : Number(r.nextFireAt) || ts); }
+      if (r && r.id && r.humanSchedule !== undefined) { if (!r.durable) c.cron.set(r.id, r.recurring !== false ? ts + CRON_MAX_AGE : Number(r.nextFireAt) || ts); }
       else if (r && r.id && Object.keys(r).length === 1) c.cron.delete(r.id); // CronDelete
     } catch {}
   }
@@ -544,7 +544,7 @@ function scanActivity(line, c) {
   else if (r.isAsync && r.agentId) c.tasks.set(r.agentId, Infinity);
   else if (r.taskId && r.timeoutMs !== undefined) c.tasks.set(r.taskId, r.persistent ? Infinity : ts + Number(r.timeoutMs));
   else if (r.task_id && /stopped/i.test(r.message || "")) c.tasks.delete(r.task_id);
-  else if (r.id && r.humanSchedule !== undefined) { if (!r.durable) c.cron.set(r.id, r.recurring ? ts + CRON_MAX_AGE : Number(r.nextFireAt) || ts); }
+  else if (r.id && r.humanSchedule !== undefined) { if (!r.durable) c.cron.set(r.id, r.recurring !== false ? ts + CRON_MAX_AGE : Number(r.nextFireAt) || ts); }
   else if (r.id && Object.keys(r).length === 1) c.cron.delete(r.id); // CronDelete
 }
 
@@ -900,6 +900,7 @@ const remoteTmuxConf = () => `mkdir -p ~/.cache/shelf && case "$(tmux -V 2>/dev/
   `printf '%s\\n' ${shq(TMUX_CONF)} ;; *) printf '%s\\n' ${shq(TMUX_CONF_NEW)} ;; esac > ~/.cache/shelf/tmux.conf && printf '%s' ${shq(STATUS_SH)} > ~/.cache/shelf/statusline.sh`;
 function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
   const claude = claudeCmd(args, file, config, host, cwd, prog);
+  const rmf = file ? `rm -f ${file}; ` : ""; // (attached to one that runs already: its first prompt is not read)
   // If Claude stops with an error, keep its message on screen (tmux would close the window at once).
   const run = `${claude}; s=$?; [ $s -eq 0 ] || { printf '\\n[Claude stopped with exit code %s. Press Enter to close.]' $s; read _; }`;
   const inner = `env PROCESS_LAUNCHED_BY_Q=1 LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8 "$SHELL" -ilc ${shq(run)}`;
@@ -912,15 +913,15 @@ function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
   const start = keep
     // ([ -x "$SHELF_TMUX" ]: the tmux REMOTE_PATH found; "command -v tmux" finds its tmux() function, always.)
     // A temporary one that runs already (open in another Mac's Shelf): joined, not a second Claude next to it.
-    ? `if [ -x "$SHELF_TMUX" ]; then if ${TMUX} has-session -t ${temp} 2>/dev/null; then exec ${TMUX} attach -t ${temp}; fi; ` +
+    ? `if [ -x "$SHELF_TMUX" ]; then if ${TMUX} has-session -t ${temp} 2>/dev/null; then ${rmf}exec ${TMUX} attach -t ${temp}; fi; ` +
       `exec ${TMUX} new-session -s ${name} ${shq(inner)}; fi; ` +
       `printf '[tmux is not installed on this host: the session runs, but stops when you disconnect.]\\r\\n'; exec ${inner}`
     // A temporary one that runs already (open in another Mac's Shelf): join it, do not end it.
-    : `if [ -x "$SHELF_TMUX" ]; then if ${TMUX} has-session -t ${temp} 2>/dev/null; then exec ${TMUX} attach -t ${temp}; fi; ` +
+    : `if [ -x "$SHELF_TMUX" ]; then if ${TMUX} has-session -t ${temp} 2>/dev/null; then ${rmf}exec ${TMUX} attach -t ${temp}; fi; ` +
       `exec ${TMUX} new-session -s ${temp} ${shq(inner)} \\; set-option destroy-unattached on; fi; exec ${inner}`;
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
   // A chat's folder is made on its first start (see quick-info).
-  return REMOTE_PATH + (CHAT_DIR_RE.test(cwd) ? `mkdir -p ${shq(cwd)} 2>/dev/null; ` : "") + `cd ${shq(cwd)} 2>/dev/null || { printf '[Folder not found on this host: %s]\\n' ${shq(cwd)}; exit 1; }; ` +
+  return REMOTE_PATH + (CHAT_DIR_RE.test(cwd) ? `mkdir -p ${shq(cwd)} 2>/dev/null; ` : "") + `cd ${shq(cwd)} 2>/dev/null || { printf '[Folder not found on this host: %s]\\n' ${shq(cwd)}; ${rmf}exit 1; }; ` +
     `export LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8; ${conf}; ` +
     // A kept one ("shelf-<id>") is always attached as kept, whatever the saved setting says: it runs kept, and a lost
     // setting must not end it (once made temporary it would end when Shelf disconnects). See remoteList.
@@ -928,7 +929,7 @@ function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
     `${TMUX} source-file ~/.cache/shelf/tmux.conf 2>/dev/null; ` +
     // A new connection has an empty terminal: print tmux's saved history first, so it can be scrolled.
     `${TMUX} capture-pane -p -e -J -S -50000 -E -1 -t ${name} 2>/dev/null; printf '\\033[0m'; ` +
-    `exec ${TMUX} attach -t ${name}; fi; ${start}`;
+    `${rmf}exec ${TMUX} attach -t ${name}; fi; ${start}`;
 }
 
 // Files pasted or dropped into a host's sessions (see remote-upload) go after 30 days: checked once a start, per host.
@@ -1190,8 +1191,8 @@ function reId(dir, oldId, newId) {
 // undo: remove a folder an earlier call made (its conversation did not move).
 async function hostHome(host) {
   if (!remoteHome.has(host)) {
-    const r = await ssh(host, "echo $HOME");
-    if (r.code === 0 && r.out.trim()) remoteHome.set(host, r.out.trim());
+    const r = await ssh(host, "echo $HOME"), home = r.out.trim().split("\n").pop().trim(); // (the last line: startup files can print first)
+    if (r.code === 0 && home.startsWith("/")) remoteHome.set(host, home);
   }
   return remoteHome.get(host) || "";
 }
@@ -1264,7 +1265,7 @@ ipcMain.handle("copy-from-host", async (e, host, id, localCwd) => {
   const p = panelOf(e);
   if (!localConfig(p)) return { error: "This workspace has no sessions on this Mac (see Settings)." };
   const found = await ssh(host, `ls -td ${remoteDir(hostConfig(p, host))}/projects/*/${shq(id)}.jsonl 2>/dev/null | head -1`); // newest copy
-  const remoteFile = found.out.trim();
+  const remoteFile = found.out.trim().split("\n").pop().trim(); // (the last line: startup files can print first)
   if (!remoteFile) return { error: (found.err || "The session file was not found on the host.").trim() };
   const dir = path.join(localConfig(p), "projects", projectDirName(localCwd));
   fs.mkdirSync(dir, { recursive: true });
@@ -1295,7 +1296,7 @@ ipcMain.handle("copy-host-to-host", async (e, from, id, host, remoteCwd) => {
   remoteCwd = remoteCwd.replace(/\/+$/, "") || "/";
   if (!remoteCwd.startsWith("/")) return { error: `Use the full path of the folder, for example ${remoteHome.get(host) || "/home/me"}/project.` };
   const found = await ssh(from, `ls -td ${remoteDir(hostConfig(p, from))}/projects/*/${shq(id)}.jsonl 2>/dev/null | head -1`);
-  const remoteFile = found.out.trim();
+  const remoteFile = found.out.trim().split("\n").pop().trim(); // (the last line: startup files can print first)
   if (!remoteFile) return { error: (found.err || `The session file was not found on ${from}.`).trim() };
   const extra = remoteFile.replace(/\.jsonl$/, "");
   const hasExtra = (await ssh(from, `test -d ${shq(extra)} && echo yes`)).out.includes("yes");
@@ -1351,8 +1352,8 @@ function savePasted(bytes, type) {
 ipcMain.handle("remote-upload", (_e, host, local) => remoteUpload(host, local));
 async function remoteUpload(host, local) {
   if (!remoteHome.has(host)) {
-    const r = await ssh(host, "echo $HOME");
-    if (r.code === 0 && r.out.trim()) remoteHome.set(host, r.out.trim());
+    const r = await ssh(host, "echo $HOME"), home = r.out.trim().split("\n").pop().trim(); // (the last line: startup files can print first)
+    if (r.code === 0 && home.startsWith("/")) remoteHome.set(host, home);
   }
   const home = remoteHome.get(host);
   if (!home) return { error: "The host does not answer." };
@@ -1490,7 +1491,11 @@ ipcMain.handle("pane-capture", async (_e, key, host) => {
   const sid = host ? key.split("::")[1] : key;
   if (!isSessionId(sid || "")) return null;
   let out = "";
-  if (host) out = (await ssh(host, `sh -c ${shq(captureCmd('"$SHELF_TMUX" -L shelf', sid))}`)).out;
+  if (host) {
+    out = (await ssh(host, `sh -c ${shq(captureCmd('"$SHELF_TMUX" -L shelf', sid))}`)).out;
+    const h = /^\d+ \d+ \d+ \d+ \d+$/m.exec(out); // (from its header line: startup files can print first)
+    if (h) out = out.slice(h.index);
+  }
   else if (LOCAL_TMUX) out = await new Promise((res) => execFile("/bin/sh", ["-c", captureCmd(`${shq(LOCAL_TMUX)} -L shelf`, sid)],
     { timeout: 5000, maxBuffer: 64 << 20 }, (_err, stdout) => res(stdout || "")));
   const nl = out.indexOf("\n");
@@ -1569,7 +1574,7 @@ async function paneType(key, host, name) {
   // In pieces of at most 500 characters, 0.3 s apart: more than about 1 KB at once, Claude loses its start (seen: of
   // 1,499 characters, the first 1,022 went).
   const c = Array.from(name), parts = [];
-  for (let i = 0; i < c.length; i += 500) parts.push(`${T} send-keys -t ${m[1]} -l ${shq(c.slice(i, i + 500).join(""))}`);
+  for (let i = 0; i < c.length; i += 500) parts.push(`${T} send-keys -t ${m[1]} -l -- ${shq(c.slice(i, i + 500).join(""))}`);
   await run(`${parts.join(" && sleep 0.3 && ")} && sleep 0.6 && ${T} send-keys -t ${m[1]} Enter`);
   await new Promise((r) => setTimeout(r, 800));
   const after = await run(PANE_SCREEN(T, sid)), m2 = /^@pane (\S+)\n/.exec(after);
@@ -1633,7 +1638,7 @@ ipcMain.handle("pane-alternate", async (_e, key, host) => {
   if (host) {
     // A missing session gives empty output (and success), so take the first name that answers.
     const r = await ssh(host, `for n in shelf-${sid} shelfx-${sid}; do v=$(tmux -L shelf display-message -p -t $n '#{alternate_on}' 2>/dev/null); [ -n "$v" ] && { echo "$v"; break; }; done`);
-    return r.out.trim().startsWith("1");
+    return r.out.trim().split("\n").pop().trim().startsWith("1"); // (the last line: startup files can print first)
   }
   if (!LOCAL_TMUX) return false;
   for (const name of ["shelf-" + sid, "shelfx-" + sid]) {
@@ -1710,8 +1715,10 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
       file = shq(path.join(dir, key + ".txt"));
     } catch {}
   }
-  if (terms.has(tk)) return runningElsewhere(tk, owner);
-  if (owner.isDestroyed()) return; // closed meanwhile (the prompt file on a host): nobody would see this Claude, nor end it
+  // (Not started after all: its first prompt's file removed, not left on disk.)
+  const dropPrompt = () => { if (!file) return; if (host) ssh(host, `rm -f ${file}`); else fs.unlink(path.join(app.getPath("userData"), "prompts", key + ".txt"), () => {}); };
+  if (terms.has(tk)) return runningElsewhere(tk, owner); // (its file, the same path, is the running start's: kept)
+  if (owner.isDestroyed()) return dropPrompt(); // closed meanwhile (the prompt file on a host): nobody would see this Claude, nor end it
   const ent = { key: tk, owner }; // the key changes when /clear moves the terminal to a new session (see session-cleared); the owner when another window takes it (see take-term)
   const send = (ch, ...a) => { if (!ent.owner.isDestroyed()) ent.owner.send(ch, ent.key, ...a); };
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
@@ -1720,7 +1727,7 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
   if (!host && !fs.existsSync(cwd)) {
     send("term-data", `\x1b[31m[Folder not found on this Mac: ${cwd}]\x1b[0m\r\n`);
     setTimeout(() => send("term-exit", 1), 0);
-    return;
+    return dropPrompt();
   }
   let cmd;
   const tm = shell && typeof shell === "object" && /^shelfterm-[\w-]{1,40}$/.test(shell.tmux || "") ? shq(shell.tmux) : "";
@@ -1754,6 +1761,7 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
       // kept one ("shelf-<id>") if there is one; otherwise start a kept one with keep alive on, or else a
       // temporary one ("shelfx-<id>") that tmux ends when Shelf detaches, as a plain terminal would.
       const T = `${shq(LOCAL_TMUX)} -u -L shelf`, name = shq("shelf-" + key), temp = shq("shelfx-" + key);
+      const rmf = file ? `rm -f ${file}; ` : ""; // (attached to one that runs already: its first prompt is not read)
       const run = `${shellCmd}; s=$?; [ $s -eq 0 ] || { printf '\\n[Claude stopped with exit code %s. Press Enter to close.]' $s; read _; }`;
       // On attach, print tmux's saved history first, so the new terminal can scroll back through it.
       // A kept session is always attached as kept, whatever the saved setting says: a lost setting must not end
@@ -1763,9 +1771,9 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
       const mouse = `${T} set-option -t ${attachTo} mouse $([ "$(${T} display-message -p -t ${attachTo} '#{alternate_on}')" = 1 ] && echo on || echo off); `;
       const newMouse = (n) => ` \\; set-option -t ${n} mouse ${state.fullscreenMode ? "on" : "off"}`;
       shellCmd = `if ${T} has-session -t ${name} 2>/dev/null; then ${T} source-file ${shq(LOCAL_TMUX_CONF)} 2>/dev/null; ${mouse}` +
-        `${T} capture-pane -p -e -J -S -50000 -E -1 -t ${attachTo} 2>/dev/null; printf '\\033[0m'; exec ${T} attach -t ${attachTo}; fi; ` +
+        `${T} capture-pane -p -e -J -S -50000 -E -1 -t ${attachTo} 2>/dev/null; printf '\\033[0m'; ${rmf}exec ${T} attach -t ${attachTo}; fi; ` +
         // A temporary one that runs already (opened from another Mac's Shelf through this host): join it.
-        `if ${T} has-session -t ${temp} 2>/dev/null; then exec ${T} attach -t ${temp}; fi; ` +
+        `if ${T} has-session -t ${temp} 2>/dev/null; then ${rmf}exec ${T} attach -t ${temp}; fi; ` +
         (state.keepAlive[key] ? `exec ${T} -f ${shq(LOCAL_TMUX_CONF)} new-session -s ${name} ${shq(run)}${newMouse(name)}`
           : `exec ${T} -f ${shq(LOCAL_TMUX_CONF)} new-session -s ${temp} ${shq(run)} \\; set-option destroy-unattached on${newMouse(temp)}`);
     }
@@ -1988,7 +1996,7 @@ ipcMain.handle("pop-out", (e, key, x, y) => {
   if (over) { over.win.focus(); over.win.webContents.send("open-session", key); return; }
   // (Let go on another Shelf window that took it itself, as a drop: it has moved there by now; no new window.)
   setTimeout(() => {
-    if (terms.get(key)?.ownerId !== e.sender.id || e.sender.isDestroyed()) return;
+    if (e.sender.isDestroyed() || terms.get(key)?.ownerId !== e.sender.id) return;
     const win = createWindow(from.panel, true, { x: Math.round(x), y: Math.round(y) });
     popOpens.set(win.webContents.id, key);
   }, 400);
@@ -2117,8 +2125,10 @@ function updateAwake() {
   const want = [...terms.keys()].some((k) => state.keepAwake[k]);
   if (want === awakeOn) return;
   awakeOn = want;
-  execFile("/usr/bin/sudo", pmsetArgs(want), (err) => { if (err) awakeOn = !want; });
-  if (!!state.awakeSet !== want) { state.awakeSet = want; saveState(); } // set by Shelf: undo it after a crash
+  execFile("/usr/bin/sudo", pmsetArgs(want), (err) => {
+    if (err) { if (awakeOn === want) awakeOn = !want; return; }
+    if (!!state.awakeSet !== want) { state.awakeSet = want; saveState(); } // set by Shelf: undo it after a crash
+  });
 }
 function addPmsetRule() {
   const user = os.userInfo().username;
@@ -2772,7 +2782,8 @@ ipcMain.handle("first-existing", async (_e, list, cwd, host) => {
   if (!list.length) return -1;
   if (host) {
     const r = await ssh(host, `sh -c ${shq(FIRST_SCRIPT)} sh ${shq(cwd)}`, list.join("\n") + "\n");
-    return r.code === 0 ? parseInt(r.out, 10) : -1;
+    const n = parseInt(r.out.trim().split("\n").pop(), 10); // (the last line: startup files can print first)
+    return r.code === 0 && Number.isInteger(n) ? n : -1;
   }
   return list.findIndex((p) => fs.existsSync(p === "~" ? HOME : p.startsWith("~/") ? path.join(HOME, p.slice(2)) : path.resolve(cwd, p)));
 });
@@ -2865,6 +2876,7 @@ function createWindow(panelId = "default", fresh = false, at = null) {
     wins.delete(wcId);
     winStatus.delete(wcId);
     shownBy.delete(wcId);
+    for (const k of winChat.keys()) if (k.startsWith(wcId + "|")) winChat.delete(k);
     leadOf(panel.id)?.webContents.send("lead", true); // the panel's next window, if this one asked
     // Its sessions stop, as when Shelf quits (kept ones keep running in tmux).
     for (const [k, t] of terms) if (t.ownerId === wcId) { t.proc.kill(); terms.delete(k); }
@@ -3985,7 +3997,7 @@ function talkEngine(h) {
   let talk = null;    // { s: the conversation (talk.js), at: when it began }
   let gen = 0;        // raised when the conversation is stopped: the requests of before are no longer waited for
   const waited = [];  // the requests Claude has, waited for now: { key (its text), id (its session), from (where its transcript ended then) }
-  let starting = false;
+  let starting = false, startAgain = false; // (startAgain: asked to start again while one, since stopped, started)
   let speakUntil = 0; // about when the voice ends what it says now (its sound comes faster than it plays)
   // Busy, for the microphone's sign (see "tbusy"): from the end of what the user said, or a tool's start, until the
   // voice speaks (30 s at most); and while a request waits for Claude's answer.
@@ -4028,18 +4040,22 @@ function talkEngine(h) {
   // Until the voice is silent. (An answer that comes while it speaks is said many seconds late, or not at all.)
   const quiet = async () => { for (let i = 0; i < 600 && Date.now() < speakUntil + 400; i++) await pause(100); };
   const current = () => Promise.resolve().then(() => h.current()).catch(() => null);
-  const stop = (tell) => { const v = talk; if (v) talkLog("--- stop"); talk = null; gen++; turns.length = 0; clearInterval(openTimer); clearInterval(busyTimer); thinkUntil = 0; busyCheck(); if (v) v.s.close(); if (tell) talkSay("off"); };
+  const stop = (tell) => { const v = talk; if (v) talkLog("--- stop"); talk = null; gen++; startAgain = false; turns.length = 0; clearInterval(openTimer); clearInterval(busyTimer); thinkUntil = 0; busyCheck(); if (v) v.s.close(); if (tell) talkSay("off"); };
   const start = async (again = 0) => {
     if (talk) return talkSay("on");
-    if (starting) return;
+    if (starting) { startAgain = true; return; }
     const lib = state.talk.on ? talkLib() : null;
     if (!lib) return talkSay("off", state.talk.on ? "This copy of Shelf has no Talk." : "Talk is off in Shelf's settings.");
     // (A profile can run a command for its credentials: found as in a terminal, with the login shell's PATH.)
     if (loginEnv && loginEnv.PATH) process.env.PATH = loginEnv.PATH;
     starting = true;
+    const g = gen;
     const open = await current(), recent = open ? await talkRecent(open) : [];
     starting = false;
+    const asked = startAgain;
+    startAgain = false;
     if (talk || h.gone()) return;
+    if (gen !== g) return asked ? start(again) : undefined; // (stopped meanwhile; started again since: this start goes on)
     const v = { at: Date.now(), s: null };
     try {
       // (turn: the longest pause, 2 s, before the model takes what the user says as ended: a request for work is often
@@ -4084,6 +4100,7 @@ function talkEngine(h) {
           // with what was said before (see turns).
           if (!h.gone() && state.talk.on && Date.now() - v.at > 60000 && again < 30) return start(again + 1);
           gen++;
+          clearInterval(openTimer); clearInterval(busyTimer);
           talkSay("off", error);
         } });
     } catch (e) { return talkSay("off", String(e.message || e)); }
@@ -4763,12 +4780,13 @@ async function keepDefaults(p, host, id) {
       else { for (const [k, v] of Object.entries(keys)) { if (v === null) delete now[k]; else now[k] = v; } fs.writeFileSync(file, JSON.stringify(now, null, 2) + "\n"); }
       return;
     }
-  })();
+  })().catch(() => {});
 }
 ipcMain.handle("keep-defaults", (e, host, id) => keepDefaults(panelOf(e), String(host || ""), String(id || "")));
 // Claude's default model and effort on that machine (its settings.json), for a conversation that does not say which.
 async function chatDefaults(p, host, holder) {
-  if (holder.def && Date.now() - holder.def.at < 60000) return holder.def.v;
+  const defKey = host + "|" + (p && p.id); // (the phone's holder moves between hosts and workspaces)
+  if (holder.def && holder.def.key === defKey && Date.now() - holder.def.at < 60000) return holder.def.v;
   let v = {};
   try {
     const text = host ? (await ssh(host, `cat ${remoteDir(hostConfig(p, host))}/settings.json 2>/dev/null`)).out
@@ -4783,7 +4801,7 @@ async function chatDefaults(p, host, holder) {
     const on = typeof d.voice?.enabled === "boolean" ? d.voice.enabled : d.voiceEnabled === true;
     v = { model, effort: typeof effort === "string" ? effort : "", voice: { on, mode: d.voice?.mode === "tap" ? "tap" : "hold" } };
   } catch {}
-  holder.def = { at: Date.now(), v };
+  holder.def = { at: Date.now(), key: defKey, v };
   return v;
 }
 // The session's model and effort as Claude's status line last said (see STATUS_SH), or null. On a host read over ssh,
@@ -5127,6 +5145,7 @@ function tunnelStart() {
   phone.tunnel = p;
   setTimeout(() => { if (phone.tunnel === p) phone.tunnelMsg = ""; }, 20000); // it runs: the last failure is over
   const read = (d) => {
+    if (phone.tunnel !== p) return; // (stopped: a tunnel before this one)
     out = (out + d.toString("utf8")).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").slice(-4000);
     // The latest link: a tool can print another one first (a page to turn its feature on, or to sign in), and the
     // tunnel's own once that is done. (Followed by a space or a line end: all of it is here.)

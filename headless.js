@@ -221,7 +221,8 @@ if (process.platform === "linux") {
     s.on("connection", (socket) => {
       let uid = -1;
       try { uid = peerUid(socket); } catch {}
-      if (uid !== me) { console.error(`[shelf] closed a connection from ${uid < 0 ? "an unknown user" : `user ${uid}`} on this machine`); socket.destroy(); }
+      // (root too: a tunnel run as a service, tailscaled say; it can read all of this user's anyway)
+      if (uid !== me && uid !== 0) { console.error(`[shelf] closed a connection from ${uid < 0 ? "an unknown user" : `user ${uid}`} on this machine`); socket.destroy(); }
     });
     return s;
   };

@@ -251,12 +251,12 @@
   #btw .q { color: var(--slate-hi, #8fa4c4); font-weight: 500; }
   #btw .a { white-space: normal; line-height: 1.5; }
   #btw button { align-self: flex-start; height: 40px; padding: 0 16px; }
-  #panel { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--slate-hi, #8fa4c4) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
-  #panel .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-  #panel .tabs button { height: 34px; padding: 0 12px; }
-  #panel .tabs button.on { background: color-mix(in srgb, var(--slate-hi, #8fa4c4) 35%, #2a2a2a); color: #ffffff; }
-  #panel pre { margin: 0; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #dcdcdc; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
-  #panel > button { align-self: flex-start; height: 40px; padding: 0 16px; }
+  #cpanel { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--slate-hi, #8fa4c4) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
+  #cpanel .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  #cpanel .tabs button { height: 34px; padding: 0 12px; }
+  #cpanel .tabs button.on { background: color-mix(in srgb, var(--slate-hi, #8fa4c4) 35%, #2a2a2a); color: #ffffff; }
+  #cpanel pre { margin: 0; font: 11px/1.45 ui-monospace, Menlo, monospace; color: #dcdcdc; white-space: pre; overflow-x: auto; user-select: text; -webkit-user-select: text; }
+  #cpanel > button { align-self: flex-start; height: 40px; padding: 0 16px; }
   #ask { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
   #ask .detail { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: #a8a8a8; }
   #ask .detail:first-child { color: #ececec; font-weight: 600; }
@@ -324,7 +324,7 @@
   <div id="chat"></div>
   <button type="button" id="down" class="hidden" aria-label="To the end">↓</button>
   <div id="btw" class="hidden"></div>
-  <div id="panel" class="hidden"></div>
+  <div id="cpanel" class="hidden"></div>
   <div id="ask" class="hidden"></div>
   <div id="msheet" class="hidden"><div id="msheet-box"></div></div>
   <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
@@ -1150,7 +1150,7 @@ function panelNow(lines, sel = () => "") {
 }
 let panelSig = "";
 function showPanel(lines, b) {
-  const card = $("panel");
+  const card = $("cpanel");
   const sel = (y) => {
     const L = b.getLine(b.viewportY + y);
     let out = "";
@@ -1315,7 +1315,7 @@ function renderChat(toEnd) {
   if (!nodes.length) nodes.push(el("div", "empty", chat.loaded ? "No messages yet." : "Loading…"));
   if (chat.olderBusy) nodes.unshift(el("div", "empty", "Loading earlier messages…"));
   if (cur?.ended) nodes.push(el("div", "empty", "The session ended. Go back to the list."));
-  box.replaceChildren(...nodes, $("btw"), $("panel"), $("ask"), $("goal"), $("working"));
+  box.replaceChildren(...nodes, $("btw"), $("cpanel"), $("ask"), $("goal"), $("working"));
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   // (by their times, not their order: Claude Code can write a goal's "now active" note after it ended, with the time
   // it was set)
@@ -2101,7 +2101,7 @@ for (const id of ["mic-list", "mic-session"]) $(id).onclick = () => { if (talk.o
 // Notifications (Settings: the gear beside the machine; iOS gives Web Push to the Home Screen app only): Shelf sends
 // one when a session finishes or asks you something while no page of it is in front (see pushNotify in main.js). On:
 // this phone's subscription goes to Shelf; off: Shelf forgets it. A touch on one opens Shelf at its session.
-let pushReg = null, pushOn = false, pushEnd = "", wanted = decodeURIComponent((/[#&]open=([^&]+)/.exec(location.hash) || [])[1] || "");
+let pushReg = null, pushOn = false, pushEnd = "", wanted = (() => { try { return decodeURIComponent((/[#&]open=([^&]+)/.exec(location.hash) || [])[1] || ""); } catch { return ""; } })();
 if (wanted) history.replaceState(null, "", location.pathname);
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").then((r) => { pushReg = r; pushState(); }, () => {});

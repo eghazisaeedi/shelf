@@ -496,7 +496,7 @@ def scan_activity(line, c):
             r = json.loads(line).get("toolUseResult")
             if isinstance(r, dict) and r.get("id") and "humanSchedule" in r:
                 if not r.get("durable"):
-                    c["cron"][r["id"]] = ts + CRON_MAX_AGE if r.get("recurring") else float(r.get("nextFireAt") or ts)
+                    c["cron"][r["id"]] = ts + CRON_MAX_AGE if r.get("recurring") is not False else float(r.get("nextFireAt") or ts)
             elif isinstance(r, dict) and r.get("id") and len(r) == 1:  # CronDelete
                 c["cron"].pop(r["id"], None)
         except (ValueError, TypeError):
@@ -554,7 +554,7 @@ def scan_activity(line, c):
         c["tasks"].pop(r["task_id"], None)
     elif r.get("id") and "humanSchedule" in r:
         if not r.get("durable"):
-            c["cron"][r["id"]] = ts + CRON_MAX_AGE if r.get("recurring") else float(r.get("nextFireAt") or ts)
+            c["cron"][r["id"]] = ts + CRON_MAX_AGE if r.get("recurring") is not False else float(r.get("nextFireAt") or ts)
     elif r.get("id") and len(r) == 1:  # CronDelete
         c["cron"].pop(r["id"], None)
 
