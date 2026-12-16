@@ -2638,7 +2638,9 @@ for (const pick of document.querySelectorAll(".tty-ctx .pick")) {
     let group = null;
     for (const o of sel.options) {
       if (o.dataset.group && o.dataset.group !== group) { group = o.dataset.group; items.push("-", { info: group }); }
-      items.push({ label: o.dataset.label || o.textContent, desc: o.title, check: o.selected,
+      const label = o.dataset.label || o.textContent;
+      items.push({ label, desc: o.title !== label ? o.title : "", check: o.selected, // (a host's address: only when not its name)
+        ...(sel.id === "host-select" ? { ico: o.value ? SERVER_SVG : LAPTOP_SVG } : {}), // the computer: a laptop or a server
         run: () => { sel.value = o.value; sel.dispatchEvent(new Event("change")); $("prompt").focus(); } });
     }
     const r = pick.getBoundingClientRect();
@@ -6064,6 +6066,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.472.0", items: [
+    "On the new-session page, the computer menu shows a laptop for This Mac and a server for each host, and no longer repeats a host's name.",
+  ] },
   { v: "1.471.0", items: [
     "No more lines beside the sidebar and under the top bar: the areas are set apart by their shade.",
   ] },
