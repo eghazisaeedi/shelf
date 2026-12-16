@@ -4177,7 +4177,7 @@ function renderConns() {
     const st = allSessions().filter((s) => (s.host || "") === h).map((s) => statusOf(s.id));
     return st.includes("input") ? "input" : st.includes("done") ? "done" : null;
   };
-  const btn = el("div", "conn-pick");
+  const btn = el("div", "conn-pick" + (conn ? " remote" : ""));
   btn.title = conn || "This Mac";
   const down = (h) => !!(h && remote.get(h)?.error);
   // A host has a server icon with two lights: green connected, red not, grey while it connects. (This Mac: none.)
@@ -6063,6 +6063,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.469.0", items: [
+    "The bottom of the sidebar is cleaner: no line above it, the list fades out above it instead, and the connection name stays quiet until you point at it.",
+  ] },
   { v: "1.468.0", items: [
     "The connection button at the bottom of the sidebar has one larger ⌄ after the name, instead of the small double arrow, and its hover fits the name instead of the whole bar.",
   ] },
