@@ -42,7 +42,7 @@ Key symbols: ⌘ is Command, ⌥ is Option, ⇧ is Shift, and ⌃ is Control.
 | Bot | A Claude with a name, a folder, and a memory that only it uses. |
 | Chat | A Claude that does not load your setup. Use it for a short question. |
 | Host | A remote computer that Shelf connects to with SSH. |
-| This Mac | The computer where Shelf runs. |
+| Local | This Mac: the computer where Shelf runs. |
 | Workspace | A Shelf window for one Claude account. |
 | Config folder | The folder where Claude keeps the login, the settings, and the sessions of an account. The default is `~/.claude`. |
 | Cockpit | A page with a graph of all hosts, live sessions, and bots of the workspace. |
@@ -67,7 +67,7 @@ The window has these parts:
 - **⌕** (⌘K) opens the search window.
 - The workspace button at the top shows the list of workspaces.
 - The Cockpit button opens the Cockpit. Click it again to go back.
-- The host list at the bottom shows **This Mac** and each host.
+- The host list at the bottom shows **Local** (this Mac) and each host.
   The sidebar shows the sessions of the host that you select.
 - **▤** at the bottom shows the archived sessions and the hidden folders.
 
@@ -367,7 +367,7 @@ To add a workspace:
 
 1. Select **Shelf > Settings** (⌘,).
 2. Click **Add workspace** and type a name.
-3. In **This Mac**, type the config folder of the account, for example `~/.claude-work`. Keep the field empty to show only hosts.
+3. In **Local**, type the config folder of the account, for example `~/.claude-work`. Keep the field empty to show only hosts.
 4. Optional: add hosts.
 5. Click **Save**.
 
@@ -422,7 +422,7 @@ The page on the phone has these parts:
 | Talk (wave) | At the top, only when **Talk** is on in **Settings**. Touch it to start a conversation in speech with Shelf. Touch it again to stop. Refer to [Talk](#talk). |
 | Search | The magnifier at the top. Type to see the sessions whose name or folder has the text. From 3 letters, Shelf also searches the conversations. Touch **✕** to close it. |
 | Workspace list | At the bottom. Shows only if you have more than one workspace. |
-| Machine list | At the bottom: This Mac and the hosts of the workspace. |
+| Machine list | At the bottom: Local (this Mac) and the hosts of the workspace. |
 | Terminal (>_) | At the top of the list: a shell on the machine the list shows, in the folder where new sessions start there. `claude` typed in it uses the workspace's account. It keeps running when you leave (in tmux); the button opens it again, with its earlier output. Type `exit` or touch **✕** at the top to end it; **‹** goes back and leaves it running. The keys under it have **Tab** and **Paste**. |
 | **⚙** | At the bottom, beside the machine list: **Notifications** (✓ when on; refer to the notes below), and **Usage**: your Claude plan limits (for example the 5-hour and weekly ones) for each workspace's account on each machine, with when each resets. They come from Claude's last status line on that account, so they are as recent as the last session that ran there. Workspaces are changed only in **Settings** on the Mac. |
 | **‹** | Goes back to the session list. So does a swipe from the left edge of the screen (on the Home Screen), or Safari's back. |

@@ -38,7 +38,7 @@ function render() {
     if (i > 0) head.append(button("Remove", () => { panels.splice(i, 1); render(); }, "s-danger"));
     card.append(head);
 
-    card.append(el("div", "s-section", "This Mac"));
+    card.append(el("div", "s-section", "Local"));
     const mac = el("div", "s-row");
     const local = input(p.local, "Empty: this Mac is not in this workspace");
     local.oninput = () => (p.local = local.value);

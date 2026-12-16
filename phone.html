@@ -546,7 +546,7 @@ function fillSelects() {
   ps.value = sel.panel;
   ps.classList.toggle("hidden", info.panels.length < 2);
   const p = info.panels.find((x) => x.id === sel.panel);
-  const conns = p ? [...(p.mac ? [["", info.mac || "This Mac"]] : []), ...p.hosts.map((h) => [h, h.replace(/^.*@/, "").split(".")[0]])] : [];
+  const conns = p ? [...(p.mac ? [["", info.mac || "Local"]] : []), ...p.hosts.map((h) => [h, h.replace(/^.*@/, "").split(".")[0]])] : [];
   if (!conns.some(([h]) => h === sel.host)) sel.host = conns.length ? conns[0][0] : "";
   cs.replaceChildren(...conns.map(([h, label]) => { const o = el("option", "", label); o.value = h; return o; }));
   cs.value = sel.host;
@@ -824,7 +824,7 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
 // The top bar.s ▭: a terminal on the machine the list shows, in its workspace's account (see termOpen in
 // main.js). It keeps running in Shelf's tmux there when you go back, and opens again where it was; exit ends it.
 function openTerminal() {
-  const where = sel.host ? sel.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "This Mac";
+  const where = sel.host ? sel.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "Local";
   cur = { id: "", title: "Terminal: " + where, panel: sel.panel, host: sel.host, shell: true };
   startOpen();
 }
@@ -2172,7 +2172,7 @@ function usageShow(items) {
   if (!items || !items.length) { $("usage-rows").replaceChildren(el("div", "empty", "No workspace has an account on a machine.")); return; }
   $("usage-rows").replaceChildren(...items.map((u) => {
     const card = el("div", "ucard"), head = el("div", "uhead");
-    head.append(el("b", "", u.name), el("span", "", u.host ? u.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "This Mac"));
+    head.append(el("b", "", u.name), el("span", "", u.host ? u.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "Local"));
     card.append(head);
     if (u.error || u.none) { card.append(el("div", "usub", u.error || u.none)); return card; }
     for (const l of u.limits) {

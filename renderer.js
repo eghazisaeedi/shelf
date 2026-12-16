@@ -406,7 +406,7 @@ function searchOtherHosts(list, q) {
     const talked = inConversation(c, q);
     if (!named.length && !talked.length) continue;
     if (!sep) { list.append(el("div", "group-sep host-sep")); sep = true; } // this connection's matches above, the others below
-    list.append(el("div", "group-head section", c ? hostLabel(c) : "This Mac"));
+    list.append(el("div", "group-head section", c ? hostLabel(c) : "Local"));
     for (const [i, s] of [...named.slice(0, 50), ...talked.slice(0, 50)].entries()) {
       if (i === Math.min(50, named.length) && talked.length) list.append(el("div", "group-head sub", "In conversation"));
       const r = row(s, false, !s.chat && !s.bot);
@@ -2603,10 +2603,10 @@ function setHost(h) {
   newHost = h || (panel.local ? "" : hosts[0] || "");
   const sel = $("host-select");
   sel.replaceChildren();
-  if (panel.local) { sel.append(el("option", null, "This Mac")); sel.firstChild.value = ""; }
+  if (panel.local) { sel.append(el("option", null, "Local")); sel.firstChild.value = ""; }
   for (const x of hosts) { const o = el("option", null, hostLabel(x)); o.value = x; o.title = x; sel.append(o); }
   sel.value = newHost;
-  $("host-text").textContent = newHost ? hostLabel(newHost) : "this-mac";
+  $("host-text").textContent = newHost ? hostLabel(newHost) : "local";
   $("who").textContent = newHost ? (newHost.includes("@") ? newHost.split("@")[0] : remote.get(newHost)?.user || "") : userName;
   const canKeep = newHost ? remote.get(newHost)?.tmux !== false : localTmux;
   $("keep-label").classList.toggle("hidden", !canKeep);
@@ -4102,9 +4102,9 @@ function sfRender() {
     searchContent(q);
     for (const c of [conn, ...conns().filter((x) => x !== conn)]) {
       const named = allSessions().filter((s) => (s.host || "") === c && kind(s) && nameMatch(s, q)).sort((a, b) => b.mtime - a.mtime).slice(0, 50);
-      if (named.length) groups.push([c, c === conn ? "" : c ? hostLabel(c) : "This Mac", named]);
+      if (named.length) groups.push([c, c === conn ? "" : c ? hostLabel(c) : "Local", named]);
       const talked = inConversation(c, q).slice(0, 50);
-      if (talked.length) groups.push([c, (c === conn ? "" : (c ? hostLabel(c) : "This Mac") + " · ") + "In conversation", talked]);
+      if (talked.length) groups.push([c, (c === conn ? "" : (c ? hostLabel(c) : "Local") + " · ") + "In conversation", talked]);
     }
   }
   list.replaceChildren();
@@ -4183,14 +4183,14 @@ function renderConns() {
     return st.includes("input") ? "input" : st.includes("done") ? "done" : null;
   };
   const btn = el("div", "conn-pick" + (conn ? " remote" : ""));
-  btn.title = conn || "This Mac";
+  btn.title = conn || "Local";
   const down = (h) => !!(h && remote.get(h)?.error);
   // A host has a server icon with two lights: green connected, red not, grey while it connects. This Mac: a laptop.
   const live = !conn ? "on" : down(conn) ? "off" : hostListed.has(conn) ? "on" : ""; // (listed once: connected)
   const ico = el("span", "conn-ico " + (conn ? live : "mac"));
   ico.innerHTML = conn ? SERVER_SVG : LAPTOP_SVG;
   btn.append(ico);
-  btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "This Mac"));
+  btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "Local"));
   btn.insertAdjacentHTML("beforeend", '<svg class="caret" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>');
   btn.append(el("span", "conn-gap"));
   // Red: another host is not connected; sand or blue: a session elsewhere needs you or finished.
@@ -4200,7 +4200,7 @@ function renderConns() {
   if (elsewhere) btn.append(el("span", "conn-dot " + elsewhere));
   btn.onclick = (e) => {
     if (menuClosedFor === "conn") return; // its menu was open: this click closed it
-    const label = (h) => (h ? hostLabel(h) : "This Mac") +
+    const label = (h) => (h ? hostLabel(h) : "Local") +
       (h && remote.get(h)?.error ? "  (not connected)" : "");
     openUp(btn, [
       ...conns().map((h) => ({ label: label(h), check: h === conn, ico: h ? SERVER_SVG : LAPTOP_SVG, dot: down(h) ? "off" : needs(h), run: () => h !== conn && selectConn(h) })), // (the one shown: as it is; selectConn would drop the split on screen, not drawn again)
@@ -5208,7 +5208,7 @@ function ckGraph(items) {
     // A new host starts on a circle around the middle, apart from the others (so their sessions do not tangle).
     const a = (i / hosts.length) * Math.PI * 2 - Math.PI / 2, far = hosts.length > 1 ? Math.min(ckG.w, ckG.h) * 0.3 : 0;
     want.add("host:" + h);
-    ckNode("host:" + h, { host: true, label: h ? hostLabel(h) : "This Mac", tip: (h || "This Mac") + (ckHostDown(h) ? " (not connected)" : ""),
+    ckNode("host:" + h, { host: true, label: h ? hostLabel(h) : "Local", tip: (h || "Local") + (ckHostDown(h) ? " (not connected)" : ""),
       cls: "host" + (ckHostDown(h) ? " down" : ""), r: 40,
       at: { x: ckG.w / 2 + Math.cos(a) * far * 1.3, y: ckG.h / 2 + Math.sin(a) * far } });
   });
@@ -6066,6 +6066,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.473.0", items: [
+    "This Mac is now called Local: in the sidebar, the menus, the new-session page, the Cockpit and Settings.",
+  ] },
   { v: "1.472.0", items: [
     "On the new-session page, the computer menu shows a laptop for This Mac and a server for each host, and no longer repeats a host's name.",
   ] },
