@@ -484,6 +484,11 @@ body.resizing .xterm { pointer-events: none; }
 .conn-ico { flex: none; color: var(--dim); }
 .conn-ico svg { display: block; }
 .conn-ico .lt { fill: var(--faint); }
+.conn-pick .conn-ico { color: inherit; }
+.menu .item .item-ico { display: inline-flex; color: var(--dim); flex: none; }
+.menu .item.with-ico { gap: 8px; }
+.menu .item .item-ico svg { display: block; width: 14px; height: 14px; }
+.menu .item .item-ico .lt { fill: var(--faint); }
 .conn-ico.on .lt { fill: var(--bg-work); }
 .conn-ico.off .lt { fill: #e05252; }
 .conns { flex: 1; min-width: 0; display: block; padding: 0; }

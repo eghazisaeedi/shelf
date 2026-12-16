@@ -699,9 +699,10 @@ function showMenu(e, items) {
   for (const it of items) {
     if (it === "-") { m.append(el("div", "sep")); continue; }
     if (it.info) { m.append(el("div", "info", it.info)); continue; }
-    const i = el("div", "item" + (it.danger ? " danger" : "") + (it.check !== undefined ? " pickable" : ""));
+    const i = el("div", "item" + (it.danger ? " danger" : "") + (it.check !== undefined ? " pickable" : "") + (it.ico ? " with-ico" : ""));
     if (it.check !== undefined) i.append(el("span", "check", it.check ? "✓" : "")); // a choice: the chosen one is checked
     if (it.color) { const d = el("span", "ws-dot"); d.style.background = it.color; i.append(d); } // a workspace's color
+    if (it.ico) { const c = el("span", "item-ico"); c.innerHTML = it.ico; i.append(c); } // e.g. the laptop or server of a connection
     i.append(el("span", "label", it.label));
     if (it.desc) { i.title = it.desc; i.append(el("span", "desc", it.desc)); } // dim, after the name
     if (it.kbd) i.append(el("span", "kbd", it.kbd)); // its keyboard shortcut
@@ -4169,6 +4170,8 @@ function openUp(anchor, items) {
 
 // Connection picker in the bottom bar of the sidebar: this Mac or one remote host. The sidebar lists the
 // sessions of the selected one. A dot on the picker shows that a session elsewhere needs you.
+const LAPTOP_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="7" rx="1.3"/><path d="M1.5 12.5h13"/></svg>';
+const SERVER_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.5"/><circle class="lt" cx="5" cy="4.75" r="1" stroke="none"/><circle class="lt" cx="5" cy="11.25" r="1" stroke="none"/></svg>';
 function renderConns() {
   const box = $("conns");
   if (hostsLoaded && !conns().includes(conn)) conn = conns()[0] || "";
@@ -4180,13 +4183,11 @@ function renderConns() {
   const btn = el("div", "conn-pick" + (conn ? " remote" : ""));
   btn.title = conn || "This Mac";
   const down = (h) => !!(h && remote.get(h)?.error);
-  // A host has a server icon with two lights: green connected, red not, grey while it connects. (This Mac: none.)
+  // A host has a server icon with two lights: green connected, red not, grey while it connects. This Mac: a laptop.
   const live = !conn ? "on" : down(conn) ? "off" : hostListed.has(conn) ? "on" : ""; // (listed once: connected)
-  if (conn) {
-    const ico = el("span", "conn-ico " + live);
-    ico.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.5"/><circle class="lt" cx="5" cy="4.75" r="1" stroke="none"/><circle class="lt" cx="5" cy="11.25" r="1" stroke="none"/></svg>';
-    btn.append(ico);
-  }
+  const ico = el("span", "conn-ico " + (conn ? live : "mac"));
+  ico.innerHTML = conn ? SERVER_SVG : LAPTOP_SVG;
+  btn.append(ico);
   btn.append(el("span", "conn-name", conn ? hostLabel(conn) : "This Mac"));
   btn.insertAdjacentHTML("beforeend", '<svg class="caret" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>');
   btn.append(el("span", "conn-gap"));
@@ -4197,10 +4198,10 @@ function renderConns() {
   if (elsewhere) btn.append(el("span", "conn-dot " + elsewhere));
   btn.onclick = (e) => {
     if (menuClosedFor === "conn") return; // its menu was open: this click closed it
-    const label = (h) => (h === conn ? "✓ " : "\u2003") + (h ? hostLabel(h) : "This Mac") +
+    const label = (h) => (h ? hostLabel(h) : "This Mac") +
       (h && remote.get(h)?.error ? "  (not connected)" : "");
     openUp(btn, [
-      ...conns().map((h) => ({ label: label(h), dot: down(h) ? "off" : needs(h), run: () => h !== conn && selectConn(h) })), // (the one shown: as it is; selectConn would drop the split on screen, not drawn again)
+      ...conns().map((h) => ({ label: label(h), check: h === conn, ico: h ? SERVER_SVG : LAPTOP_SVG, dot: down(h) ? "off" : needs(h), run: () => h !== conn && selectConn(h) })), // (the one shown: as it is; selectConn would drop the split on screen, not drawn again)
       ...(conn ? ["-", { label: "Reconnect now", run: () => pollRemote() }] : []), // hosts are set in Settings
     ]);
     $("menu").dataset.for = "conn";
@@ -6063,6 +6064,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.470.0", items: [
+    "This Mac has a laptop icon in the connection button and its menu, as hosts have a server icon.",
+  ] },
   { v: "1.469.0", items: [
     "The bottom of the sidebar is cleaner: no line above it, the list fades out above it instead, and the connection name stays quiet until you point at it.",
   ] },
