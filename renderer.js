@@ -6064,6 +6064,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.471.0", items: [
+    "No more lines beside the sidebar and under the top bar: the areas are set apart by their shade.",
+  ] },
   { v: "1.470.0", items: [
     "This Mac has a laptop icon in the connection button and its menu, as hosts have a server icon.",
   ] },

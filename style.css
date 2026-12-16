@@ -910,3 +910,6 @@ header:is(.split, :has(#chat-btn:not(.hidden))):not(:has(#top-bars > .changes-he
 .cv-imgview { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 32px;
   background: rgba(0, 0, 0, .7); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); cursor: zoom-out; -webkit-app-region: no-drag; }
 .cv-imgview img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; box-shadow: 0 12px 50px rgba(0, 0, 0, .6); }
+/* Trying it without lines: the sidebar and the top bar are set apart by their shade only. */
+#sidebar { border-right: 0; }
+header, body.see-through header { border-bottom: 0; }
