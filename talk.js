@@ -94,12 +94,12 @@ function talkSession(o) {
   const { InvokeModelWithBidirectionalStreamCommand } = require("@aws-sdk/client-bedrock-runtime");
   const promptName = crypto.randomUUID(), audioName = crypto.randomUUID();
   const queue = [];
-  let wake = null, ending = false, over = false, error = "";
+  let wake = null, ending = false, over = false, sent = false, error = ""; // (sent: the request side ended, see body)
   // muted: the model says its reasoning now, and its sound is not played (see o.thought). fresh: the user spoke, and
   // nothing went to the model since (a tool's result, a note): what it says is its own answer to the user.
   let muted = false, fresh = false;
   const push = (event, sound) => {
-    if (ending || over || (sound && queue.length > WAITING_MAX)) return;
+    if (ending || over || sent || (sound && queue.length > WAITING_MAX)) return;
     queue.push({ event });
     if (wake) { const w = wake; wake = null; w(); }
   };
@@ -123,12 +123,13 @@ function talkSession(o) {
     [Symbol.asyncIterator]: () => ({
       next: async () => {
         while (!queue.length) {
-          if (ending || over) return { done: true, value: undefined };
+          if (ending || over || sent) return { done: true, value: undefined };
           await new Promise((r) => { wake = r; });
         }
         return { done: false, value: { chunk: { bytes: Buffer.from(JSON.stringify(queue.shift())) } } };
       },
-      return: async () => { over = true; return { done: true, value: undefined }; },
+      // (Its stream destroyed, a dropped connection say: only the sending ends; finish still tells onClose.)
+      return: async () => { sent = true; if (wake) { const w = wake; wake = null; w(); } return { done: true, value: undefined }; },
     }),
   };
 

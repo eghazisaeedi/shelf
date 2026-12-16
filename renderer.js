@@ -6063,6 +6063,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.467.0", items: [
+    "Talk reconnects after its connection drops, instead of staying on with no voice.",
+    "A terminal without tmux (the side terminal, say) ends \"yes | head\" and the like cleanly, without \"Broken pipe\".",
+    "Server: shelf-server start no longer says Shelf did not start while it is starting.",
+  ] },
   { v: "1.466.0", items: [
     "The connection button shows a host with a small server picture and a light: green connected, red not.",
     "Phone: /usage, /cost and /status show their card in chat view again, and the workspace picker keeps its list.",

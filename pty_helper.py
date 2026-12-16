@@ -29,6 +29,9 @@ def main():
             os.close(3)  # the resize pipe: Shelf's, not for the shell and what it starts
         except OSError:
             pass
+        # Python ignores these; the shell and what it runs get them back as a terminal gives them ("yes | head").
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+        signal.signal(signal.SIGXFSZ, signal.SIG_DFL)
         os.execvp(cmd[0], cmd)
     set_size(fd, rows, cols)
 

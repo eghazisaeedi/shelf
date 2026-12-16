@@ -96,7 +96,7 @@ case "${1:-}" in
     for i in $(seq 1 80); do
       sleep 0.5
       # (after 2 s: its own process number is in the file by then)
-      if [ "$i" -gt 4 ] && ! running; then echo "Shelf did not start:"; cat "$LOG"; exit 1; fi
+      if [ "$i" -gt 4 ] && ! running && ! kill -0 "$STARTED" 2>/dev/null; then echo "Shelf did not start:"; cat "$LOG"; exit 1; fi
       grep -q "^Open on the phone: \|^No tunnel command\|^The tunnel command stopped\|is in use\|^Could not start" "$LOG" 2>/dev/null && break
     done
     sleep 0.5 # (the QR code comes with the link)
