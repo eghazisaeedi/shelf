@@ -475,7 +475,7 @@ body.resizing .xterm { pointer-events: none; }
 .conn-more { display: none; padding: 0 2px; border-radius: 4px; }
 .conn:hover .conn-more { display: inline; }
 .conn-more:hover { background: #3a3a3a; color: var(--fg); }
-.conn-pick { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); color: var(--fg); font-size: 12px; cursor: pointer; }
+.conn-pick { display: flex; align-items: center; gap: 6px; height: 28px; box-sizing: border-box; padding: 0 10px; border-radius: 8px; color: var(--fg); font-size: 12px; cursor: pointer; transition: background .12s; }
 .conn-pick:hover { background: var(--hover); }
 .conn-pick .conn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: none; }
 .conn-pick .caret { color: var(--dim); font-size: 10px; }
@@ -818,7 +818,7 @@ body.resizing .xterm { pointer-events: none; }
 .row { padding: 8px 10px; }
 .group-head { padding: 18px 10px 6px; }
 /* Quieter controls: dimmer until the pointer is there. */
-#archived-btn { opacity: .55; transition: opacity .12s; }
+#archived-btn { width: 28px; height: 28px; border-radius: 8px; opacity: .55; transition: opacity .12s, background .12s; }
 #sidebar:hover #archived-btn { opacity: 1; }
 .icon-btn svg, .nav-item .ico svg { display: block; margin: auto; }
 .row .kept { opacity: .6; }

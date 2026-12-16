@@ -6044,6 +6044,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.465.0", items: [
+    "The connection picker at the bottom of the sidebar is flat, without a border; it and the archive button next to it get a soft background when the pointer is on them.",
+  ] },
   { v: "1.464.0", items: [
     "Chat view (Mac and phone): the pictures in your messages show as small thumbnails above the text, also for those sent from the terminal and long ago. Click or touch one to see it whole.",
     "A message with a picture shows its thumbnail at once while it is on its way, instead of \"[1 file]\".",
