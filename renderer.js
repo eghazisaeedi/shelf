@@ -4188,7 +4188,7 @@ function renderConns() {
     return st.includes("input") ? "input" : st.includes("done") ? "done" : null;
   };
   const btn = el("div", "conn-pick" + (conn ? " remote" : ""));
-  btn.title = conn || "Local";
+  btn.title = conn ? `Remote: ${conn}` : "Local: this Mac";
   const down = (h) => !!(h && remote.get(h)?.error);
   // A host has a server icon with two lights: green connected, red not, grey while it connects. This Mac: a laptop.
   const live = !conn ? "on" : down(conn) ? "off" : hostListed.has(conn) ? "on" : ""; // (listed once: connected)
@@ -6109,6 +6109,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.475.0", items: [
+    "Chat view (Mac and phone): the ⋯ menu lists the model families (Opus, Sonnet, Haiku, Fable), and each one picks the newest model of its family. A new model, as a new Opus, is there without an update of Shelf.",
+  ] },
   { v: "1.474.0", items: [
     "Chat view (Mac and phone): a long /btw question (about 800 characters or more) is asked as a side question. Before, it went into the conversation as a message, and Claude started working on it. The same for other long slash commands, such as /goal.",
     "Chat view: the /btw card keeps the answer's lines and lists. On the Mac the answer showed as one paragraph. On the phone its lines broke where the narrow terminal wrapped them.",
@@ -7445,12 +7448,12 @@ function cvGoal(items) {
   return setAt > endAt ? g : "";
 }
 // Claude's model and effort, from the conversation: its last request to the model, or a /model or /effort since.
-const CV_MODELS = [["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5"], ["claude-fable-5-2", "Fable 5.2"]];
+const CV_MODELS = ["opus", "sonnet", "haiku", "fable"]; // (aliases: Claude resolves each to the newest model of its family)
 const CV_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const cvModelName = (id) => {
   // (Also as Bedrock or Vertex name it: "us.anthropic.claude-opus-5-5-v1:0", "claude-opus-5-5@…"; a: an alias, as "opus".)
   const m = /claude-([a-z]+)-(\d+)-(\d+)/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
-  if (a) return (CV_MODELS.find(([, n]) => n.toLowerCase().startsWith(a[1].toLowerCase())) || [])[1] || id;
+  if (a) return a[1][0].toUpperCase() + a[1].slice(1).toLowerCase();
   return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + "." + m[3] + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
 };
 // live: as Claude's status line last said (see chatLive in main.js): the session's own. Else the conversation's last
@@ -7520,8 +7523,8 @@ function cvMetaMenu(t, anchor) {
   // How full its context is, as Claude's status line says (sessions Shelf started: see STATUS_SH in main.js).
   const ctx = t.cv.live?.ctx;
   if (ctx) menu.append(el("div", "cv-menu-ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${cvTokens(ctx.used)} of ${cvTokens(ctx.size)})` : "")), sep());
-  menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !CV_MODELS.some(([, n]) => n === now.model) ? [cvMenuOther(now.model)] : []),
-    ...CV_MODELS.map(([mid, name]) => item(name, now.model === name, "/model " + mid, now.guess.model)),
+  menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !CV_MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [cvMenuOther(now.model)] : []),
+    ...CV_MODELS.map((f) => item(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     sep(), el("div", "cv-menu-head", "Effort"), ...CV_EFFORTS.map((x) => item(x, now.effort === x, "/effort " + x, now.guess.effort)),
     sep(), el("div", "cv-menu-note", "Model and effort: for this session only."));
   t.cv.root.append(menu);
