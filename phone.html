@@ -1139,7 +1139,7 @@ function panelNow(lines, sel = () => "") {
   const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l));
   if (top < 0) return null;
   const body = lines.slice(top + 1, k), first = body.findIndex((l) => l.trim());
-  if (first < 0 || /^\s*\/btw\b/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (Claude's prompt in it: an edge left from before)
+  if (first < 0 || /^\s*(\/btw\b|\(\+\d+ earlier)/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (/btw's box, its history's "(+3 earlier /btw)" too; Claude's prompt in it: an edge left from before)
   let tabs = [], cur = "", from = first;
   if (/^\s*\S+(\s{2,}\S+){2,}\s*$/.test(body[first])) { tabs = body[first].trim().split(/\s{2,}/); cur = sel(top + 1 + first).trim(); from = first + 1; }
   const rest = body.slice(from);
@@ -1152,7 +1152,7 @@ let panelSig = "";
 function showPanel(lines, b) {
   const card = $("cpanel");
   const sel = (y) => {
-    const L = b.getLine(b.viewportY + y);
+    const L = b.getLine(b.baseY + y);
     let out = "";
     for (let x = 0; L && x < L.length; x++) { const c = L.getCell(x); if (c && !c.isBgDefault()) out += c.getChars() || " "; }
     return out;
@@ -1176,27 +1176,60 @@ function showPanel(lines, b) {
 // until you close it or send a message. The Mac's Cockpit's (its own questions): it reads that answer and closes the
 // box; one of its boxes left open holds Claude's prompt, so it is closed here (Esc) once its answer is written (the
 // same for 3 s: the Cockpit reads its own sooner), or after 30 s.
-const BTW_LOADING = /^\W*(answering|thinking|loading)\b|^\s*[✻✶✳✢✽✺✹✷✸·]|\bretrying in \d+\s*s\b/i;
+const BTW_LOADING = /^\W*(answering|thinking|loading)(\s*(…|\.{2,})[^\n]*|\W*)$|^\s*[✻✶✳✢✽✺✹✷✸·]|\bretrying in \d+\s*s\b/i; // (as CK_LOADING on the Mac: an answer that begins "Thinking of it…" is one)
 const BTW_COCKPIT = ["In one short sentence (at most 12 words)", "List each arrangement with another agent"]; // (as CK_ASK and CK_LINKS_ASK on the Mac)
+// Where /btw's box ends: its keys line ("c to copy · f to fork · esc to close", wrapped over lines in a narrow
+// terminal), only near the screen's end (its last 8 lines with text: these words higher up, in a diff say, are not the
+// box). -1 when it is not there. (As ckBoxEnd on the Mac.)
+function btwEnd(lines) {
+  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
+  const k = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l));
+  if (k >= near && /[Ee]sc to close/.test(lines.slice(k, k + 4).map((l) => l.trim()).join(" "))) return k;
+  const e = lines.findLastIndex((l) => /(^|·)\s*[Ee]sc to close\s*$/.test(l));
+  return e >= near ? e : -1;
+}
+// Its question's line: the last "/btw" line of the box's first lines, under its top edge (▔), not a line of the
+// answer that names /btw. (As ckBtwQ on the Mac.)
+function btwQ(lines, f) {
+  const top = lines.slice(0, f).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l));
+  let i = top + 1, q = -1;
+  while (i < f && !lines[i].trim()) i++;
+  for (; top >= 0 && i < f && lines[i].trim(); i++) if (/^\s*\/btw\b/.test(lines[i])) q = i;
+  return q >= 0 ? q : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l));
+}
+// The box's question and answer, or null: lines the box wrapped (the next word did not fit in cols) joined again, a
+// line of its own (a list's item) kept so; one taller than the screen shown from its top. (As btwCard on the Mac.)
+function btwCard(lines, cols) {
+  const f = btwEnd(lines);
+  if (f < 0) return null;
+  let q = btwQ(lines, f), i = 0;
+  const ql = [];
+  if (q >= 0) { for (i = q; i < f && lines[i].trim(); i++) ql.push(lines[i].trim()); }
+  else if (!/^\s*(\S+ to browse|c to copy)\b/.test(lines[f])) return null;
+  const body = lines.slice(i, f).map((l) => l.trimEnd());
+  while (body.length && !body[0]) body.shift();
+  while (body.length && !body[body.length - 1]) body.pop();
+  const ind = Math.min(...body.filter(Boolean).map((l) => /^ */.exec(l)[0].length)), out = [];
+  let prev = "";
+  for (const raw of body) {
+    const l = raw.slice(Number.isFinite(ind) ? ind : 0), word = (/^\s*(\S+)/.exec(raw) || ["", ""])[1];
+    const wrapped = prev && l.trim() && prev.length + 1 + word.length > cols - 2 && !/^([-*•+]|\d+[.)])\s|^[#|>]/.test(l.trimStart());
+    if (wrapped) out[out.length - 1] += " " + l.trim(); else out.push(l);
+    prev = raw;
+  }
+  return { question: ql.join(" ").replace(/^.*?\/btw\s*/, ""), text: out.join("\n") };
+}
 let btw = { first: 0, at: 0, text: "", esc: 0, sig: "" };
 setInterval(() => {
   const card = $("btw");
   if (!term || !chatMode || !cur || cur.ended || $("session").classList.contains("hidden")) return;
+  // (the screen at its end, as Claude has it: not where the terminal was scrolled to before the chat showed)
   const b = term.buffer.active, lines = [];
-  for (let y = b.viewportY; y < b.viewportY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
-  // (only near the screen's end, its last 8 lines with text: these words higher up, in a diff say, are not the box; as
-  // ckBoxEnd on the Mac)
+  for (let y = b.baseY; y < b.baseY + term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
   if (showPanel(lines, b)) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
-  const near = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-8)[0] ?? 0;
-  const k0 = lines.findLastIndex((l) => /^\s*(\S+ to browse|c to copy)\b/.test(l)), e0 = lines.findLastIndex((l) => /(^|·)\s*[Ee]sc to close\s*$/.test(l));
-  const f = k0 >= near && /[Ee]sc to close/.test(lines.slice(k0, k0 + 4).join(" ")) ? k0 : e0 >= near ? e0 : -1;
-  const q = f < 0 ? -1 : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l)), now = Date.now();
-  if (q < 0) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
-  const ql = [];
-  let i = q;
-  for (; i < f && lines[i].trim(); i++) ql.push(lines[i].trim()); // (the question, to a blank line: then the answer)
-  const question = ql.join(" ").replace(/^.*?\/btw\s*/, "");
-  const text = lines.slice(i, f).map((l) => l.trim()).filter(Boolean).join("\n");
+  const box = btwCard(lines, term.cols), now = Date.now();
+  if (!box) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
+  const { question, text } = box;
   const ours = BTW_COCKPIT.some((x) => question.startsWith(x.slice(0, 25)));
   card.classList.toggle("hidden", ours);
   if (!ours) {
@@ -1807,7 +1840,16 @@ async function sayRobust(text, p, tries = 0) {
   chat.stopAt = chat.stopTake = 0; // (a message: no longer "Interrupted"; and Claude's prompt is not taken back into the box: it is this message)
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const lines = () => { if (!term) return []; const b = term.buffer.active, out = []; for (let y = b.baseY; y < b.baseY + term.rows; y++) out.push(b.getLine(y)?.translateToString(true) || ""); return out; };
-  if (lines().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l))) { send({ t: "in", d: "\x1b" }); await pause(700); }
+  // A box open: closed first, and the text sent once it is gone (typed into it, Claude drops the text, and its Enter
+  // closes the box). Esc again only while it still shows 1.5 s on; still there after 3: not sent, the text back in the
+  // box. (As cvSend on the Mac.)
+  const boxOpen = () => lines().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l));
+  for (let i = 0; boxOpen(); i++) {
+    if (i === 3) { if (!$("say").value.trim()) { $("say").value = text; growSay(); goIcon(); } return notSent(p); }
+    send({ t: "in", d: "\x1b" });
+    for (let w = 0; w < 10 && boxOpen(); w++) await pause(150);
+    if (!boxOpen()) await pause(200);
+  }
   const n = ++sayN, was = cur, sock = ws;
   const answer = new Promise((r) => { saidWait.set(n, r); setTimeout(() => { if (saidWait.delete(n)) r(null); }, 8000); });
   send({ t: "say", text, cancel: !!scr.ask, n });

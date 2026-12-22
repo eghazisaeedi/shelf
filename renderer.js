@@ -1067,6 +1067,11 @@ function flushRename(id) {
 function promptEmpty(term) {
   const buf = term.buffer.active;
   // (Its last lines, baseY on, as dialogShown reads them: not where the view is scrolled to.)
+  // A box open (/btw's, a panel's: "esc to close" in its last lines): not free, whatever ❯ line shows above it (text
+  // typed then goes into the box, where Claude drops it, and its Enter closes the box).
+  const tail = [];
+  for (let y = buf.baseY + term.rows - 1; y >= buf.baseY && tail.length < 3; y--) { const l = buf.getLine(y)?.translateToString(true) || ""; if (l.trim()) tail.push(l); }
+  if (tail.some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l))) return false;
   for (let y = buf.baseY + term.rows - 1; y >= buf.baseY; y--) {
     const line = buf.getLine(y);
     if (!line || !line.translateToString(true).trimStart().startsWith("❯")) continue;
@@ -4594,8 +4599,9 @@ async function ckSendNow(id, s, text) {
   return window.api.paneSend(ckPane(id, s), s.host || "", text).catch(() => "busy");
 }
 // The box's line before the answer comes: "✻ Answering…", or a status from Claude in its spinner's place ("✻ Authentication
-// failed · retrying in 0s · attempt 1/15"). Not an answer: waited on.
-const CK_LOADING = /^\W*(answering|thinking|loading)\b[^\n]*$|^\s*[✻✶✳✢✽✺✹✷✸·]|\bretrying in \d+\s*s\b/i;
+// failed · retrying in 0s · attempt 1/15"). Not an answer: waited on. (The word alone, or with "…" after it: an answer
+// that begins "Thinking of it as…" or "Loading the file is fine" is an answer, not shown as "Answering…" for good.)
+const CK_LOADING = /^\W*(answering|thinking|loading)(\s*(…|\.{2,})[^\n]*|\W*)$|^\s*[✻✶✳✢✽✺✹✷✸·]|\bretrying in \d+\s*s\b/i;
 async function ckScreen(id, s) {
   const t = terms.get(id);
   if (t?.alive && !ckViaPane(id)) {
@@ -4626,7 +4632,7 @@ const ckAsks = () => [CK_ASK, CK_LINKS_ASK].map((q) => q.slice(5, 30));
 // before it; those hidden as "+15 earlier /btw" are taken to be too), so yours stay; then Esc.
 async function ckCloseBox(id, s, screen) {
   const lines = screen.split("\n"), f = ckBoxEnd(lines);
-  let q = f < 0 ? -1 : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l)), asks = 0, ours = true;
+  let q = f < 0 ? -1 : ckBtwQ(lines, f), asks = 0, ours = true;
   for (; q >= 0 && /\/btw\b/.test(lines[q]); q--) {
     if (/^\s*\(\+\d+ earlier/.test(lines[q])) continue; // "(+12 earlier /btw)": not a question
     asks++;
@@ -4635,13 +4641,25 @@ async function ckCloseBox(id, s, screen) {
   if (asks > 1 && ours) { ckKey(id, s, "x", "x"); await new Promise((r) => setTimeout(r, 300)); }
   ckClose(id, s);
 }
+// The line of its question (f: where the box ends, see ckBoxEnd), or -1. The last "/btw" line of the box's first lines,
+// under its top edge (▔): its history's questions above it, a blank line under it. Not just the last line with "/btw"
+// in it: an answer that names /btw (asked what it does, say) was taken for the question, cut in two.
+// No top edge on the screen (Claude's box drawn otherwise): the last line with "/btw" in it, as before.
+function ckBtwQ(lines, f) {
+  const top = lines.slice(0, f).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l));
+  let i = top + 1;
+  while (i < f && !lines[i].trim()) i++;
+  let q = -1;
+  for (; top >= 0 && i < f && lines[i].trim(); i++) if (/^\s*\/btw\b/.test(lines[i])) q = i; // ("(+12 earlier /btw)" is not one)
+  return q >= 0 ? q : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l));
+}
 // /btw's answer on a screen: the lines after the question (its "/btw" line and the rest of it, up to a blank line) and
 // before the box's keys line (see ckBoxEnd). A line that does not start "State:" or "Summary:" goes on the one before
 // (the box wraps them). Null while the box is not there.
 function ckBtw(screen) {
   const lines = screen.split("\n");
   const f = ckBoxEnd(lines);
-  const q = f < 0 ? -1 : lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l));
+  const q = f < 0 ? -1 : ckBtwQ(lines, f);
   if (q < 0) return null;
   let i = q + 1;
   while (i < f && lines[i].trim()) i++;
@@ -4652,6 +4670,31 @@ function ckBtw(screen) {
     if (!out.length || /^\W*(state|summary|link)\s*:/i.test(t.replace(/[*_`]/g, ""))) out.push(t); else out[out.length - 1] += " " + t;
   }
   return out.join("\n");
+}
+// /btw's box for a card in the chat (see cvBtw): { question, text }, or null when no box is there. The answer as the
+// box shows it, its lines out of their indent: a line the box wrapped (the next word did not fit in the terminal's cols)
+// joined to the one before, a line of its own (a list's item, after a short line) kept so. (Before: on the Mac all of
+// it went on one line, a list in it too; on the phone, its lines broke where its narrow terminal had wrapped them.)
+// An answer taller than the screen (its question and top scrolled out): still shown, from the screen's top.
+function btwCard(lines, cols) {
+  const f = ckBoxEnd(lines);
+  if (f < 0) return null;
+  let q = ckBtwQ(lines, f), i = 0;
+  const ql = [];
+  if (q >= 0) { for (i = q; i < f && lines[i].trim(); i++) ql.push(lines[i].trim()); }
+  else if (!/^\s*(\S+ to browse|c to copy)\b/.test(lines[f])) return null; // (/btw's own keys, not another box's)
+  const body = lines.slice(i, f).map((l) => l.trimEnd());
+  while (body.length && !body[0]) body.shift();
+  while (body.length && !body[body.length - 1]) body.pop();
+  const ind = Math.min(...body.filter(Boolean).map((l) => /^ */.exec(l)[0].length)), out = [];
+  let prev = "";
+  for (const raw of body) {
+    const l = raw.slice(Number.isFinite(ind) ? ind : 0), word = (/^\s*(\S+)/.exec(raw) || ["", ""])[1];
+    const wrapped = prev && l.trim() && prev.length + 1 + word.length > cols - 2 && !/^([-*•+]|\d+[.)])\s|^[#|>]/.test(l.trimStart());
+    if (wrapped) out[out.length - 1] += " " + l.trim(); else out.push(l);
+    prev = raw;
+  }
+  return { question: ql.join(" ").replace(/^.*?\/btw\s*/, ""), text: out.join("\n") };
 }
 // While Claude answers /btw it can show as working, and then as finished: its dot keeps what it showed before it was
 // asked, and goes on from that once Claude is no longer busy with the answer (checked every 2 s, for up to 30 s).
@@ -4757,7 +4800,7 @@ setInterval(() => {
 // (Also when it shows as needing input: an open box can make it look so.)
 const ckOurs = (screen) => {
   const lines = screen.split("\n"), f = ckBoxEnd(lines);
-  const q = f < 0 ? "" : lines.slice(0, f).findLast((l) => /\/btw\b/.test(l)) || "";
+  const q = f < 0 ? "" : lines[ckBtwQ(lines, f)] || "";
   return q.includes(CK_ASK.slice(5, 30)) ? "summary" : q.includes(CK_LINKS_ASK.slice(5, 30)) ? "links" : "";
 };
 setInterval(async () => {
@@ -6066,6 +6109,17 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.474.0", items: [
+    "Chat view (Mac and phone): a long /btw question (about 800 characters or more) is asked as a side question. Before, it went into the conversation as a message, and Claude started working on it. The same for other long slash commands, such as /goal.",
+    "Chat view: the /btw card keeps the answer's lines and lists. On the Mac the answer showed as one paragraph. On the phone its lines broke where the narrow terminal wrapped them.",
+    "Chat view: an answer that mentions /btw no longer shows part of the answer as the question.",
+    "Chat view: an answer that starts with \"Thinking\" or \"Loading\" no longer shows as \"Answering…\" until it is closed.",
+    "Chat view: a /btw box with earlier questions in its history shows as the /btw card, not as a panel with ‹ › buttons.",
+    "Chat view: an answer taller than the screen still shows in its card.",
+    "Phone: the /btw card shows when the terminal was scrolled up before you switched to the chat.",
+    "Chat view (Mac and phone): a message or /btw sent while a box is open waits until the box has closed. Before, on a slow connection, it could go into the box, where Claude drops it, and it was lost with no \"Not sent\". If the box does not close, the text goes back into the message box.",
+    "Shelf no longer types into a session while a box (/btw's, a panel's) is open over its prompt: a rename or the Cockpit's question waits until it closes.",
+  ] },
   { v: "1.473.0", items: [
     "This Mac is now called Local: in the sidebar, the menus, the new-session page, the Cockpit and Settings.",
   ] },
@@ -7344,7 +7398,17 @@ async function cvSend(id, t, text) {
     if (!t.alive) return;
     await pause(500);
   }
-  if (screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l))) { window.api.termWrite(id, "\x1b"); await pause(700); }
+  // A box open (/btw's, a panel's): closed first, and the text sent only once it is gone. Typed into the box, Claude
+  // drops the text and its Enter closes the box: the message was lost, with nothing said (Esc and a set 0.7 s, on a
+  // slow host, say). Esc again only while the box still shows 1.5 s on (so never twice on an empty prompt: that opens
+  // Claude's rewind menu); still there after 3: not sent, the text back in the box.
+  const boxOpen = () => screen().filter((l) => l.trim()).slice(-3).some((l) => /(^\s*|·\s*)[Ee]sc to close\b/.test(l));
+  for (let i = 0; boxOpen(); i++) {
+    if (i === 3) { const cv = t.cv; if (!cv.ta.value.trim()) { cv.ta.value = text; cv.ta.dispatchEvent(new Event("input")); } return; }
+    window.api.termWrite(id, "\x1b");
+    for (let w = 0; w < 10 && boxOpen(); w++) await pause(150);
+    if (!boxOpen()) await pause(200); // (Claude's prompt back first)
+  }
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
   // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
@@ -8032,7 +8096,7 @@ function cvPanelNow(lines, sel = () => "") {
   const top = lines.slice(0, k).findLastIndex((l) => /^\s*▔{10,}\s*$/.test(l)); // (its top edge)
   if (top < 0) return null;
   const body = lines.slice(top + 1, k), first = body.findIndex((l) => l.trim());
-  if (first < 0 || /^\s*\/btw\b/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (Claude's prompt in it: an edge left from before)
+  if (first < 0 || /^\s*(\/btw\b|\(\+\d+ earlier)/.test(body[first]) || body.some((l) => /^\s*─{10,}/.test(l))) return null; // (/btw's box, its history's "(+3 earlier /btw)" too; Claude's prompt in it: an edge left from before)
   let tabs = [], cur = "", from = first;
   if (/^\s*\S+(\s{2,}\S+){2,}\s*$/.test(body[first])) { tabs = body[first].trim().split(/\s{2,}/); cur = sel(top + 1 + first).trim(); from = first + 1; }
   const rest = body.slice(from);
@@ -8076,12 +8140,10 @@ function cvBtw(t, id) {
   for (let y = b.baseY; y < b.baseY + t.term.rows; y++) lines.push(b.getLine(y)?.translateToString(true) || "");
   const screen = lines.join("\n"), text = ckBtw(screen), now = Date.now();
   const ours = text !== null && ckOurs(screen);
-  const card = text !== null && !ours;
-  cv.btw.classList.toggle("hidden", !card);
-  if (card) {
-    const f = ckBoxEnd(lines), q = lines.slice(0, f).findLastIndex((l) => /\/btw\b/.test(l)), ql = [];
-    for (let i = q; i >= 0 && i < f && lines[i].trim(); i++) ql.push(lines[i].trim());
-    const question = ql.join(" ").replace(/^.*?\/btw\s*/, ""), sig = question + "\n" + text;
+  const box = !ours && btwCard(lines, t.term.cols);
+  cv.btw.classList.toggle("hidden", !box);
+  if (box) {
+    const { question, text } = box, sig = question + "\n" + text;
     if (sig !== cv.btwSig) {
       const end = cvAtEnd(cv);
       cv.btwSig = sig;

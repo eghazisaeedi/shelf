@@ -1530,7 +1530,8 @@ const PANE_SCREEN = (T, sid) => `for n in shelf-${sid} shelfx-${sid}; do ${T} ha
 function promptFree(screen) {
   const lines = screen.split("\n");
   // A question of Claude's: its keys line is one of the last 4 lines with text (the conversation above can have the words).
-  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)[Ee]sc to cancel\b/.test(l))) return false;
+  // And a box (/btw's, a panel's: "esc to close"): text typed into it Claude drops, and its Enter closes the box.
+  if (lines.map((l) => l.replace(/\x1b\[[0-9;:]*m/g, "")).filter((l) => l.trim()).slice(-4).some((l) => /(^[\s│┃|]*|·\s*)[Ee]sc to (cancel|close)\b/.test(l))) return false;
   for (let i = lines.length - 1; i >= 0; i--) {
     const plain = lines[i].replace(/\x1b\[[0-9;:]*m/g, "");
     if (!plain.trimStart().startsWith("❯")) continue;
@@ -4895,7 +4896,14 @@ async function chatSay(write, text, cancel) {
   if (typeof text !== "string" || !text.trim() || text.length > 100000) return;
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   if (cancel) { write("\x1b"); await pause(500); }
-  write("\x1b[200~" + text.replace(/\r\n?/g, "\n").replace(/\x1b/g, "") + "\x1b[201~");
+  text = text.replace(/\r\n?/g, "\n").replace(/\x1b/g, "");
+  // A slash command (/btw, /goal …) in pastes of at most 500 characters, 0.3 s apart: one paste of about 800 or more
+  // Claude shows as "[Pasted text #1]", and that goes to the conversation as a message, not as the command (a long
+  // /btw question from the chat started Claude working on it, in the conversation). Any other text: one paste.
+  const c = Array.from(text), parts = [];
+  if (text.trimStart().startsWith("/")) for (let i = 0; i < c.length; i += 500) parts.push(c.slice(i, i + 500).join(""));
+  else parts.push(text);
+  for (const [i, p] of parts.entries()) { if (i) await pause(300); write("\x1b[200~" + p + "\x1b[201~"); }
   await pause(600); // (right after the paste, Claude can take Enter as a new line in it)
   write("\r");
 }
