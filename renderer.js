@@ -6109,6 +6109,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own.
 const WHATS_NEW = [
+  { v: "1.476.0", items: [
+    "Phone: the ⋯ menu lists the model families (Opus, Sonnet, Haiku, Fable), each one the newest model of its family. In 1.475 only the Mac had this.",
+    "Chat view (Mac and phone): a model or effort chosen in the chat stays for this session only, also when Claude is slow to take it. Before, it could stay as the default for new sessions.",
+    "Chat view (Mac and phone): \"for this session only\" shows only for a change made in the chat. A /model typed in the terminal shows as saved as your default.",
+    "Chat view (Mac and phone): the ⋯ menu ticks the model also after Claude's new \"Set model to…\" message.",
+  ] },
   { v: "1.475.0", items: [
     "Chat view (Mac and phone): the ⋯ menu lists the model families (Opus, Sonnet, Haiku, Fable), and each one picks the newest model of its family. A new model, as a new Opus, is there without an update of Shelf.",
   ] },
@@ -7464,7 +7470,7 @@ function cvModel(items, def, live) {
   for (const it of items) {
     if (it.who === "meta") { model = cvModelName(it.model); effort = it.effort || ""; continue; }
     if (it.who !== "event" || it.kind !== "cmd") continue;
-    const m = /^Set model to (.+?)(?: and saved\b| \(|$)/.exec(it.t), e = /^Set effort level to ([a-z]+)/.exec(it.t);
+    const m = /^Set model to `?(.+?)`?(?: and saved\b| for this session\b| \(|$)/.exec(it.t), e = /^Set effort level to ([a-z]+)/.exec(it.t);
     if (m) model = m[1].trim();
     if (e) effort = e[1];
   }
@@ -7555,7 +7561,7 @@ function cvSlash(t, take) {
 const cvKey = (t) => [...terms].find(([, x]) => x === t)?.[0];
 // /model or /effort with a value: for this session only. Claude saves it as the default too; Shelf puts the default
 // back (see keepDefaults in main.js).
-const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").trim()) ? window.api.keepDefaults(findSession(id)?.host || "", id).catch(() => {}) : Promise.resolve());
+const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").trim()) ? window.api.keepDefaults(findSession(id)?.host || "", id, text).catch(() => {}) : Promise.resolve());
 // The queued messages back into the box to change them: ↑ in Claude's prompt takes them all out of its queue (into
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function cvEditQueue(t, texts) {

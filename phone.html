@@ -1395,12 +1395,12 @@ function showWorking() {
 $("working-line").onclick = () => { const box = $("chat"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
 // Model and effort: their sheet, a row each; one touched is typed as /model or /effort (Claude Code saves it as the
 // default for new sessions too, as in the terminal).
-const MODELS = [["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5"], ["claude-fable-5-2", "Fable 5.2"]];
+const MODELS = ["opus", "sonnet", "haiku", "fable"]; // (aliases: Claude resolves each to the newest model of its family)
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const modelName = (id) => {
   // (Also as Bedrock or Vertex name it: "us.anthropic.claude-opus-5-5-v1:0", "claude-opus-5-5@…"; a: an alias, as "opus".)
   const m = /claude-([a-z]+)-(\d+)-(\d+)/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
-  if (a) return (MODELS.find(([, n]) => n.toLowerCase().startsWith(a[1].toLowerCase())) || [])[1] || id;
+  if (a) return a[1][0].toUpperCase() + a[1].slice(1).toLowerCase();
   return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + "." + m[3] + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
 };
 // Claude's modes, in the order Shift-Tab goes through them (auto only when Claude has it on); one touched: Shift-Tab
@@ -1423,7 +1423,7 @@ function metaNow() {
   for (const it of chat.items) {
     if (it.who === "meta") { model = modelName(it.model); effort = it.effort || ""; continue; }
     if (it.who !== "event" || it.kind !== "cmd") continue;
-    const m = /^Set model to (.+?)(?: and saved\b| \(|$)/.exec(it.t), e = /^Set effort level to ([a-z]+)/.exec(it.t);
+    const m = /^Set model to `?(.+?)`?(?: and saved\b| for this session\b| \(|$)/.exec(it.t), e = /^Set effort level to ([a-z]+)/.exec(it.t);
     if (m) model = m[1].trim();
     if (e) effort = e[1];
   }
@@ -1450,8 +1450,8 @@ $("meta").onclick = (e) => {
   // How full its context is, as Claude's status line says (sessions Shelf started).
   const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
   const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
-  $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !MODELS.some(([, n]) => n === now.model) ? [other(now.model)] : []),
-    ...MODELS.map(([id, name]) => row(name, now.model === name, "/model " + id, now.guess.model)),
+  $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [other(now.model)] : []),
+    ...MODELS.map((f) => row(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
     el("div", "note", "Model and effort: for this session only."));
   $("msheet").classList.remove("hidden");

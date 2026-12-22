@@ -4571,7 +4571,7 @@ function phoneConn(ws) {
     if (!ok) return;
     // /model or /effort: for this session only (see keepDefaults).
     const row = c.viewing && c.rows.get(c.viewing);
-    if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "", row.id).catch(() => {});
+    if (row && /^\/(model|effort)\s+\S/i.test(String(m.text || "").trim())) await keepDefaults(panelById(row.panel), row.host || "", row.id, m.text).catch(() => {});
     return chatSay((d) => terms.get(tk)?.proc.stdin.write(d), m.text, !!m.cancel); // (see chatSay)
   };
   // A session's menu on the phone (press and hold it): Keep running, Pin, Rename, Stop session. As in a window's menu
@@ -4732,37 +4732,62 @@ function chatPartItems({ b, buf }, cut) {
   const skip = cut && b > 0 ? buf.indexOf(10) + 1 : 0, end = buf.lastIndexOf(10) + 1;
   return { skip, end, items: end > skip ? chatItems(buf.subarray(skip, end).toString("utf8")) : [] };
 }
-// /model or /effort for one session: Claude saves it as the default for new sessions too. Shelf puts the default back
-// (in Claude's settings.json on that machine) as soon as Claude has written it; the running session keeps its choice
-// (tried: it does not read the default again). Looked at for up to 10 s.
+// /model or /effort for one session, from the chat view: Claude saves it as the default for new sessions too. Shelf puts
+// the default back (in Claude's settings.json on that machine) once Claude has written it; the running session keeps its
+// choice (tried: it does not read the default again). One typed in the terminal is left as Claude saves it.
 const DEFAULT_KEYS = ["model", "effortLevel", "modelSettings"];
 const KEEP_PY = "import json,os,sys\nf=os.path.expanduser(sys.argv[1]);d=json.load(open(f));k=json.load(sys.stdin)\n" +
   "for a,v in k.items():\n  d.pop(a,None) if v is None else d.__setitem__(a,v)\nopen(f,'w').write(json.dumps(d,indent=2)+chr(10))";
-// When (ms) each session had one (see onlyLabel): its message from Claude says "this session only" instead.
-function markOnly(id) {
-  if (!id) return;
+// The ones each session had: { at: when (ms), cmd: as sent, ts: the time of Claude's answer to it, once seen }.
+// (Before 1.476: only when.)
+function markOnly(id, cmd) {
+  const mark = { at: Date.now(), cmd: String(cmd || "").trim().replace(/\s+/g, " ") };
+  if (!id) return mark;
   const all = { ...(state.sessionOnly || {}) };
-  all[id] = [...(all[id] || []), Date.now()].slice(-20);
+  all[id] = [...(all[id] || []), mark].slice(-20);
   const ids = Object.keys(all);
   for (const k of ids.slice(0, Math.max(0, ids.length - 100))) delete all[k];
   state.sessionOnly = all;
   saveState();
+  return mark;
 }
-// Claude's "saved as your default for new sessions" for a /model or /effort that Shelf made for this session only:
-// "this session only", as it is (within a minute of it).
-function onlyLabel(id, items) {
-  const at = (state.sessionOnly || {})[id];
-  if (!at || !Array.isArray(items)) return items;
-  for (const it of items) {
-    if (!it || it.who !== "event" || typeof it.t !== "string" || !/saved as your default for new sessions/.test(it.t)) continue;
+// Claude's answers in items to those commands, each to one command only (a /model typed in the terminal soon after has
+// its own answer): the command just before it, when it is there, is the one sent.
+const ONLY_WAIT = 300000;
+function claimOnly(id, items) {
+  const all = state.sessionOnly || {}, hits = [];
+  if (!all[id] || !Array.isArray(items)) return hits;
+  const marks = all[id] = all[id].map((m) => (typeof m === "number" ? { at: m, cmd: "" } : m));
+  let changed = false;
+  items.forEach((it, i) => {
+    const k = it && it.who === "event" && typeof it.t === "string" && /^(?:Set|Kept) (model|effort)\b/.exec(it.t);
+    if (!k) return;
     const ts = typeof it.ts === "number" ? it.ts : Date.parse(it.ts); // (chatItems gives ms)
-    if (!at.some((a) => ts >= a - 10000 && ts <= a + 60000)) continue;
+    let m = marks.find((x) => x.ts === ts);
+    if (!m) {
+      const prev = items[i - 1], typed = prev && prev.who === "me" && /^\/(model|effort)\b/.test(prev.t) ? prev.t.trim().replace(/\s+/g, " ") : null;
+      m = marks.find((x) => !x.ts && ts >= x.at - 10000 && ts <= x.at + ONLY_WAIT &&
+        (x.cmd ? x.cmd.startsWith("/" + k[1]) && (typed === null || typed === x.cmd) : typed === null || /\s/.test(typed)));
+      if (!m) return;
+      m.ts = ts;
+      changed = true;
+    }
+    hits.push({ it, m });
+  });
+  if (changed) saveState();
+  return hits;
+}
+// Their "saved as your default for new sessions": "this session only", as it is.
+function onlyLabel(id, items) {
+  for (const { it } of claimOnly(id, items))
     it.t = it.t.replace(/ \(saved as your default for new sessions\)/, " (this session only)").replace(/ and saved as your default for new sessions/, " for this session only");
-  }
   return items;
 }
-async function keepDefaults(p, host, id) {
-  markOnly(id);
+// Looked at until Claude's answer is in the conversation (up to 5 minutes: it can be busy, or ask first), and 3 s more
+// (it can write its settings twice). In the first 10 s also without the answer: a new session has no file yet.
+const keepWas = new Map(); // host and settings file -> { at, keys }: the default before the last one, while it is put back
+async function keepDefaults(p, host, id, cmd) {
+  const mark = markOnly(id, cmd);
   const file = host ? `${remoteDir(hostConfig(p, host))}/settings.json` : localConfig(p) && path.join(localConfig(p), "settings.json");
   if (!file) return;
   const read = async () => {
@@ -4770,20 +4795,42 @@ async function keepDefaults(p, host, id) {
   };
   const before = await read();
   if (!before) return;
-  const pick = (d) => JSON.stringify(DEFAULT_KEYS.map((k) => d[k] ?? null)), was = pick(before);
-  const keys = Object.fromEntries(DEFAULT_KEYS.map((k) => [k, before[k] ?? null]));
+  const pick = (d) => JSON.stringify(DEFAULT_KEYS.map((k) => d[k] ?? null));
+  // (Another one just before, its default maybe not put back yet: the default is the one before both.)
+  const wk = host + "|" + file, last = keepWas.get(wk);
+  const keys = last && Date.now() - last.at < 10000 ? last.keys : Object.fromEntries(DEFAULT_KEYS.map((k) => [k, before[k] ?? null]));
+  const was = pick(keys), mine = { at: Date.now(), keys };
+  keepWas.set(wk, mine);
+  const sid = String(id || "").split("::").pop();
+  let f = null;
+  const answered = async () => {
+    if (mark.ts || !isSessionId(sid)) return !!mark.ts;
+    try {
+      f = f || (host ? (await ssh(host, `ls -td ${remoteDir(hostConfig(p, host))}/projects/*/${shq(sid)}.jsonl 2>/dev/null | head -1`)).out.trim() : newestSessionFile(sid, localConfig(p)));
+      if (f) claimOnly(id, chatPartItems(await chatPart(host, f, -1, 1 << 18), true).items);
+    } catch {}
+    return !!mark.ts;
+  };
   (async () => {
-    for (let i = 0; i < (host ? 10 : 25); i++) {
-      await new Promise((r) => setTimeout(r, host ? 1000 : 400));
-      const now = await read();
-      if (!now || pick(now) === was) continue;
-      if (host) await ssh(host, `python3 -c ${shq(KEEP_PY)} ${file}`, JSON.stringify(keys));
-      else { for (const [k, v] of Object.entries(keys)) { if (v === null) delete now[k]; else now[k] = v; } fs.writeFileSync(file, JSON.stringify(now, null, 2) + "\n"); }
-      return;
+    const t0 = Date.now();
+    let seen = 0;
+    while (Date.now() - t0 < ONLY_WAIT) {
+      const early = Date.now() - t0 < 10000;
+      await new Promise((r) => setTimeout(r, early || seen ? (host ? 1000 : 400) : host ? 5000 : 1000));
+      if (keepWas.get(wk) !== mine && !early) return; // (a later one looks after it)
+      if (!seen && (await answered())) seen = Date.now();
+      if (seen || early) {
+        const now = await read();
+        if (now && pick(now) !== was) {
+          if (host) await ssh(host, `python3 -c ${shq(KEEP_PY)} ${file}`, JSON.stringify(keys));
+          else { for (const [k, v] of Object.entries(keys)) { if (v === null) delete now[k]; else now[k] = v; } fs.writeFileSync(file, JSON.stringify(now, null, 2) + "\n"); }
+        }
+      }
+      if (seen && Date.now() - seen > 3000) return;
     }
   })().catch(() => {});
 }
-ipcMain.handle("keep-defaults", (e, host, id) => keepDefaults(panelOf(e), String(host || ""), String(id || "")));
+ipcMain.handle("keep-defaults", (e, host, id, cmd) => keepDefaults(panelOf(e), String(host || ""), String(id || ""), cmd));
 // Claude's default model and effort on that machine (its settings.json), for a conversation that does not say which.
 async function chatDefaults(p, host, holder) {
   const defKey = host + "|" + (p && p.id); // (the phone's holder moves between hosts and workspaces)
@@ -4969,8 +5016,11 @@ function chatItems(text) {
   const ev = (kind, t, ts) => {
     t = plain(t);
     if (!t) return;
+    t = t.replace(/^((?:Set|Kept) model (?:to|as) )`([^`]+)`/, "$1$2"); // (the model's name, as Claude marks it)
     if (t.length > 600) t = t.slice(0, 599) + "…";
-    if (out.slice(-4).some((x) => x.who === "event" && x.t === t)) return; // (some say it twice: a command's output, and a note)
+    // (Some say it twice: a command's output, and a note. The same answer to another command of yours is shown.)
+    const near = out.slice(-4), me = near.map((x) => x.who).lastIndexOf("me");
+    if (near.slice(me + 1).some((x) => x.who === "event" && x.t === t)) return;
     out.push({ who: "event", kind, t, ts });
   };
   let meta = "";
