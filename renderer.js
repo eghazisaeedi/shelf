@@ -13,10 +13,6 @@ let hosts = []; // remote SSH hosts
 const remote = new Map(); // host -> { sessions, error, busy }
 const extStatus = new Map(); // last status shown for sessions running outside the app
 let activeId = null;
-let homeKind = "session"; // what the new-session page makes: "session" or "bot" (see goHome)
-let viewMode = "code"; // the sidebar shows sessions ("code") or bots ("bot"); see setView
-const viewKind = () => (viewMode === "code" ? "session" : viewMode); // what the view's new page makes
-const viewOf = (s) => (s.bot ? "bot" : "code");
 // Sessions on screen together, split like tmux: a tree whose leaves are sessions ({ id }) and whose other nodes
 // split their area left to right ("row") or top to bottom ("col"), with the share of each part (sizes, adding up
 // to 1). split lists the leaves; both are empty with one session at a time.
@@ -108,14 +104,12 @@ const terms = new Map(); // id -> { term, fit, el, alive, cwd }
 
 const baseName = (p) => p.split("/").filter(Boolean).pop() || p;
 const remoteSessions = () => [...remote.values()].flatMap((r) => r.sessions || []);
-const BOT_PATH = /\/\.cache\/shelf\/bots\/[a-z0-9][a-z0-9-]{0,59}$/; // a bot's folder (see bot-create in main.js)
 // Sessions being deleted: left out of every list from the moment you confirm (else, once off screen, one still listed
 // came back in Active until the next listing). A minute on, its files are gone, so no listing has it.
 const deleting = new Map(); // id -> when
 const allSessions = () => {
   for (const [k, at] of deleting) if (Date.now() - at > 60000) deleting.delete(k);
   const known = [...sessions, ...remoteSessions()].filter((s) => !deleting.has(s.id));
-  for (const s of known) if (BOT_PATH.test(s.cwd)) s.bot = true;
   return [...pending.filter((p) => !deleting.has(p.id) && !known.some((s) => s.id === p.id)), ...known];
 };
 const sidOf = (s) => s.sid || s.id; // Claude's session ID (remote keys are "<host>::<id>")
@@ -142,8 +136,7 @@ async function refresh() {
 const resume = (id) => startTerm(id, ["--resume", id.split("::").pop()]);
 // Delete a session for good: stop it if it runs, then remove its conversation and Claude's other files for it.
 async function deleteSession(s) {
-  if (!confirm(s.bot ? `Delete the bot "${s.title}"?\n\nIts conversations, folder, files and memory are removed for good.`
-    : `Delete "${s.title}"?\n\nIts conversation is removed for good.`)) return;
+  if (!confirm(`Delete "${s.title}"?\n\nIts conversation is removed for good.`)) return;
   await removeSession(s);
 }
 async function removeSession(s, again = true) { // again: list the sessions again after (once, for a folder: see deleteFolder)
@@ -155,7 +148,7 @@ async function removeSession(s, again = true) { // again: list the sessions agai
     window.api.termKill(s.id);
     for (let i = 0; i < 30 && t.alive; i++) await new Promise((r) => setTimeout(r, 100));
   }
-  await window.api.deleteSession(s.host || "", s.id, s.bot ? s.cwd : "");
+  await window.api.deleteSession(s.host || "", s.id);
   pending = pending.filter((p) => p.id !== s.id);
   activeOrder = activeOrder.filter((x) => x !== s.id);
   const onScreen = split.includes(s.id), others = split.filter((k) => k !== s.id); // (read before removeLeaf empties it)
@@ -164,7 +157,7 @@ async function removeSession(s, again = true) { // again: list the sessions agai
   if (activeId === s.id) {
     activeId = null;
     const back = others.find((k) => findSession(k)); // side by side: the others stay; alone: the new-session page
-    if (back) openSession(back); else goHome(null, null, false, s.bot ? "bot" : "session");
+    if (back) openSession(back); else goHome();
   } else if (onScreen && activeId) openSession(activeId); // the panes left are laid out again
   if (s.host) remote.get(s.host)?.sessions && (remote.get(s.host).sessions = remote.get(s.host).sessions.filter((x) => x.id !== s.id));
   if (again) await refresh();
@@ -178,46 +171,6 @@ async function deleteFolder(items, name) {
   for (const s of items) await removeSession(s, false);
   await refresh();
 }
-// The sidebar's view: sessions or bots. Remembered per workspace and connection (this Mac or a host).
-// Switching also switches what is on screen: to the session or bot last open in that view, or its new page.
-const lastInViews = new Map(); // connection -> { code, bot }: the one last open in each view there
-const lastInView = () => lastInViews.get(conn) || lastInViews.set(conn, { code: null, bot: null }).get(conn);
-const viewKey = (c = conn, w) => winKey(`view:${panel.id}:${c}`, w);
-function loadView() { // this connection's view (this Mac's was saved per workspace before)
-  let v = null;
-  try { v = localStorage.getItem(viewKey()) ?? localStorage.getItem(viewKey(conn, 1)) ?? (conn ? null : localStorage.getItem("view:" + panel.id)); } catch {}
-  viewMode = v === "bot" ? v : "code";
-}
-function setView(mode, follow = true) {
-  const was = viewMode;
-  viewMode = mode === "bot" ? mode : "code";
-  try { localStorage.setItem(viewKey(), viewMode); } catch {}
-  const cur = activeId && findSession(activeId);
-  if (cur && inConn(cur)) lastInView()[viewOf(cur)] = activeId; // (while switching connection, the one left is not)
-  if (follow && was !== viewMode && (!cur || viewOf(cur) !== viewMode)) {
-    const back = lastInView()[viewMode], s = back && findSession(back);
-    if (s && viewOf(s) === viewMode) return openSession(back);
-    return goHome(null, null, false, viewKind());
-  }
-  renderList();
-}
-function renderModes() {
-  // On the other views: a dot when one of their sessions here has something for you, as the connection picker's
-  // for the other connections (sand: needs input, else blue: finished).
-  const st = (m) => allSessions().filter((x) => !x.archived && inConn(x) && viewOf(x) === m).map((x) => statusOf(x.id));
-  for (const m of ["code", "bot"]) {
-    const b = $("mode-" + m), sts = viewMode === m ? [] : st(m);
-    const need = sts.includes("input") ? "input" : sts.includes("done") ? "done" : null;
-    b.classList.toggle("on", viewMode === m);
-    let dot = b.querySelector(".conn-dot");
-    if (!need) { dot?.remove(); continue; }
-    if (!dot) { dot = el("span", "conn-dot"); b.append(dot); }
-    dot.className = "conn-dot mode-dot " + need;
-  }
-  $("new-btn").title = viewMode === "bot" ? "New bot (⌥⌘B)"
-    : "New session (⌘N)\n⌘-click: open beside · ⌥⌘-click: open below";
-}
-
 // Drag a row of Pinned or Active up or down to reorder its group.
 let dragRow = null; // { id, group, dirty } while a row is dragged
 let localListed = false; // statuses known: this Mac's (after its first listing), and each host's
@@ -306,12 +259,12 @@ function searchContent(q) {
     }
   }, 350);
 }
-const nameMatch = (s, q) => (s.title + (s.bot ? "" : " " + s.cwd)).toLowerCase().includes(q);
+const nameMatch = (s, q) => (s.title + " " + s.cwd).toLowerCase().includes(q);
 const inConversation = (c, q) => {
   const h = contentHits.get(c);
   if (!h || h.q !== q) return [];
-  return allSessions().filter((s) => (s.host || "") === c && h.ids.has(s.id) && viewOf(s) === viewMode && !nameMatch(s, q)
-    && (s.bot || s.archived === showArchived)).sort((a, b) => b.mtime - a.mtime);
+  return allSessions().filter((s) => (s.host || "") === c && h.ids.has(s.id) && !nameMatch(s, q)
+    && s.archived === showArchived).sort((a, b) => b.mtime - a.mtime);
 };
 // While you search: the matches on the other connections too (this Mac and each host), after this one's, under the
 // name of each. One opened from there switches the sidebar to its connection.
@@ -320,11 +273,11 @@ function searchOtherHosts(list, q) {
   const here = inConversation(conn, q);
   if (here.length) {
     list.append(el("div", "group-head section", "In conversation"));
-    for (const s of here.slice(0, 50)) list.append(row(s, false, !s.bot));
+    for (const s of here.slice(0, 50)) list.append(row(s, false, true));
   }
   let sep = false;
   for (const c of conns().filter((x) => x !== conn)) {
-    const named = allSessions().filter((s) => (s.host || "") === c && viewOf(s) === viewMode && (s.bot || s.archived === showArchived)
+    const named = allSessions().filter((s) => (s.host || "") === c && s.archived === showArchived
       && nameMatch(s, q)).sort((a, b) => b.mtime - a.mtime);
     const talked = inConversation(c, q);
     if (!named.length && !talked.length) continue;
@@ -332,7 +285,7 @@ function searchOtherHosts(list, q) {
     list.append(el("div", "group-head section", c ? hostLabel(c) : "Local"));
     for (const [i, s] of [...named.slice(0, 50), ...talked.slice(0, 50)].entries()) {
       if (i === Math.min(50, named.length) && talked.length) list.append(el("div", "group-head sub", "In conversation"));
-      const r = row(s, false, !s.bot);
+      const r = row(s, false, true);
       r.onclick = () => {
         lastActive.set(c, s.id); // what the connection opens with
         lastSplit.delete(c);
@@ -346,7 +299,6 @@ function searchOtherHosts(list, q) {
 }
 function renderListHere() {
   if (dragRow) { dragRow.dirty = true; return; } // redrawn when the drag ends (it would drop the dragged row)
-  renderModes();
   renderCockpit(); // (only while it shows, and only when something on it changed)
   window.__homeDots?.start(); // a session's state changed: its patch on the new-session page follows
   window.__ckDots?.start(); // (and on the Cockpit)
@@ -354,9 +306,8 @@ function renderListHere() {
   list.replaceChildren();
   const q = $("search").value.trim().toLowerCase();
   renderConns();
-  if (viewMode === "bot") return renderBots(list, q);
   const shown = allSessions().filter(
-    (s) => !s.bot && inConn(s) && s.archived === showArchived && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q))
+    (s) => inConn(s) && s.archived === showArchived && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q))
   );
   $("archived-btn").classList.toggle("on", showArchived);
   $("archived-btn").title = showArchived ? "Back to sessions" : "Archived sessions and hidden folders";
@@ -374,7 +325,7 @@ function renderListHere() {
 
   // ▤ also lists the folders hidden on this connection, with all their sessions, to show them again.
   const hiddenKeys = showArchived ? folderView.hidden.filter((k) => k.slice(0, k.indexOf("::")) === conn) : [];
-  const hiddenFolders = hiddenKeys.map((key) => [key, allSessions().filter((s) => !s.bot && inConn(s) && (s.host || "") + "::" + s.cwd === key
+  const hiddenFolders = hiddenKeys.map((key) => [key, allSessions().filter((s) => inConn(s) && (s.host || "") + "::" + s.cwd === key
     && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q)))]).filter(([, items]) => items.length || !q);
   const hiddenSection = () => {
     if (!hiddenFolders.length) return;
@@ -409,7 +360,7 @@ function renderListHere() {
   // Keep a fixed order: sessions stay where they are, and newly active ones go to the top.
   // The order can be changed by dragging, and is kept across restarts (see saveActiveOrder): a session leaves it
   // when it stops being active, once its status is known (after a restart, this Mac's and each host's first listing).
-  const nowActive = allSessions().filter((s) => !s.bot && inConn(s) && !s.archived && !s.pinned && statusOf(s.id) && !split.includes(s.id)).map((s) => s.id);
+  const nowActive = allSessions().filter((s) => inConn(s) && !s.archived && !s.pinned && statusOf(s.id) && !split.includes(s.id)).map((s) => s.id);
   const hostOf = (id) => (id.includes("::") ? id.slice(0, id.lastIndexOf("::")) : "");
   const statusKnown = (id) => (hostOf(id) ? hostListed.has(hostOf(id)) : localListed);
   activeOrder = activeOrder.filter((id) => nowActive.includes(id) || hostOf(id) !== conn || !statusKnown(id));
@@ -476,20 +427,6 @@ const folderCollapsed = (key) => (key in folderView.open ? !folderView.open[key]
 async function setFolderView(v) { folderView = await window.api.folderViewSet(v); renderList(); }
 window.api.onFolderView((v) => { folderView = v; renderList(); });
 
-// The bot view: Active (running) bots, then the others by name.
-function renderBots(list, q) {
-  $("archived-btn").classList.toggle("on", false);
-  const bots = allSessions().filter((s) => s.bot && inConn(s) && (!q || s.title.toLowerCase().includes(q)))
-    .sort((a, b) => a.title.localeCompare(b.title));
-  if (!bots.length) { list.append(el("div", "empty", q ? "No bots match" : "No bots yet")); return; }
-  for (const [name, key, items] of [["Active", "__bot_active__", bots.filter((s) => statusOf(s.id))],
-    ["Bots", "__bot_rest__", bots.filter((s) => !statusOf(s.id))]]) {
-    if (!items.length) continue;
-    groupHead(list, name, key);
-    if (!collapsed.has(key)) items.forEach((s) => list.append(row(s, false)));
-  }
-}
-
 const SVG16 = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round">';
 const FOLDER_SVG = SVG16 + '<path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3.1l1.4 1.6h5.5c.7 0 1.25.55 1.25 1.25v6.4c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z"/></svg>';
 const FOLDER_OPEN_SVG = SVG16 + '<path d="M1.75 11.9V4.25c0-.7.55-1.25 1.25-1.25h3.1l1.4 1.6h4.75c.7 0 1.25.55 1.25 1.25v1.15"/><path d="M1.75 11.9l1.7-4.35c.18-.47.63-.8 1.15-.8h9.15c.6 0 1 .6.8 1.15l-1.55 4.1c-.18.48-.64.8-1.15.8H3c-.7 0-1.25-.25-1.25-.9z"/></svg>';
@@ -505,7 +442,7 @@ function groupHead(list, text, key, folder, host) {
   if (folder) {
     const plus = el("span", "plus", "+");
     plus.title = `New session in ${h.title}`;
-    plus.onclick = (e) => { e.stopPropagation(); goHome(folder, host || "", false, "session"); };
+    plus.onclick = (e) => { e.stopPropagation(); goHome(folder, host || ""); };
     h.append(plus);
   }
   if (folder) {
@@ -565,7 +502,7 @@ function movableFolder(h, key) {
 
 function row(s, pinned, showFolder) {
   const r = el("div", "row" + (s.id === activeId ? " active" : "") + (split.includes(s.id) ? " split" : "") + (terms.get(s.id)?.alive || (live[s.id] && !endedRecently(s.id)) ? " open" : ""));
-  r.title = `${s.bot ? "" : tildePath(s) + "\n"}⌘-click: open beside · ⌥⌘-click: open below`;
+  r.title = `${tildePath(s)}\n⌘-click: open beside · ⌥⌘-click: open below`;
   r.dataset.id = s.id;
   r.append(el("span", "label", s.title));
   if (live[s.id]?.kept) {
@@ -666,17 +603,6 @@ async function sessionItems(s, rowEl) {
   // Checked when it is set, or when it runs kept anyway (set off while it was not open): unchecking it then stops it.
   const keepOn = canKeep ? !!(await window.api.keepAlive())[s.id] || kept : false;
   const q = (a) => `'${String(a).replace(/'/g, `'\\''`)}'`;
-  if (s.bot) { // a bot: no pin, archive, folder or moving; its folder is its own
-    const keys = new Set(["rename", "keep", "awake", "redraw", "stop", "finder", "delete", "cockpit"]);
-    const all = (await sessionItems({ ...s, bot: false }, rowEl)).filter((x) => x === "-" || (x.key && keys.has(x.key)) || x.label === "Disconnect (keep running)");
-    const items = all.filter((x, i) => x !== "-" || (i > 0 && all[i - 1] !== "-"));
-    while (items[items.length - 1] === "-") items.pop();
-    const edit = { label: "Edit instructions…", key: "instructions", run: () => editBotMd(s) };
-    // (Rename and Delete on the bot itself, not the copy above: Rename checks that no other bot has the name.)
-    const own = (x) => (x.key === "delete" ? { ...x, run: () => deleteSession(s) } : x.key === "rename" ? { ...x, run: () => (rowEl ? renameInRow(s, rowEl) : renameInHeader()) } : x);
-    return [own(items[0]), edit, ...items.slice(1).map(own), "-",
-      { info: "Bot: its own folder and memory" + (s.host ? " · " + s.host : "") }];
-  }
   const stop = kept
     ? [{ label: "Stop session", key: "stop", kbd: "⌘S", danger: true, run: async () => {
         if (terms.get(s.id)) terms.get(s.id).stopped = true; // the exit message must not say "keeps running"
@@ -697,7 +623,7 @@ async function sessionItems(s, rowEl) {
     ...(canSplit(s.id) ? [{ label: "Open side by side", kbd: "⌘-click", run: () => openSession(s.id, "right") },
       { label: "Open below", kbd: "⌥⌘-click", run: () => openSession(s.id, "down") }] : []),
     ...(split.includes(s.id) ? [{ label: "Remove from split view", run: () => closePane(s.id) }] : []),
-    { label: "New session in this folder", key: "new-here", kbd: "⇧⌘N", run: () => { setView("code", false); goHome(s.cwd, s.host || "", false, "session"); } },
+    { label: "New session in this folder", key: "new-here", kbd: "⇧⌘N", run: () => goHome(s.cwd, s.host || "") },
     { label: "Copy resume command", key: "copy-resume", kbd: "⇧⌘C", run: () => window.api.copy(resumeCmd) },
     { label: "Copy session ID", key: "copy-id", kbd: "⌥⇧⌘C", run: () => window.api.copy(sidOf(s)) },
     ...(s.host ? [] : [{ label: "Show folder in Finder", key: "finder", kbd: "⇧⌘O", run: () => window.api.reveal(s.cwd) }]),
@@ -717,59 +643,6 @@ async function sessionItems(s, rowEl) {
 
 // Delete a session: stop it if it runs here or in Shelf's tmux, then remove its conversation files.
 
-// A bot's instructions: its CLAUDE.md, in sections (what each is for is in the dialog). Sections it does not have yet
-// show as empty headings to fill in; empty headings stay, as places for the bot to fill. What every bot is told anyway (where
-// it runs, scratch files, cleanup) is not repeated here: see BOT_NOTE in main.js.
-const BOT_SECTIONS = ["Job", "Works in", "Done means", "Limits", "Contacts"];
-const BOT_GUIDE = [
-  ["Job", "what it is for, in one or two lines"],
-  ["Works in", "each repo or folder, and what it does there"],
-  ["Done means", "the result (a fix in a CR, a report, a reply), and the test or command that proves it"],
-  ["Limits", "Never: … (no commits, read only…) · Ask first: … (when unsure, after 2 failed tries, before deleting…)"],
-  ["Contacts", "sessions or bots it reports to or sends work to"],
-];
-const mdSections = (text) => {
-  const parts = text.split(/^(?=## )/m); // [title part, "## A\n…", …]
-  return { head: parts[0], sections: parts.slice(1).map((p) => ({ name: p.split("\n")[0].slice(3).trim(), body: p.slice(p.indexOf("\n") + 1) })) };
-};
-async function editBotMd(s) {
-  const got = await window.api.botMdGet(s.host || "", s.cwd);
-  if (got.error) { alert(`Could not read the bot's instructions${s.host ? " on " + hostLabel(s.host) : ""}:\n${got.error}`); return; }
-  const md = mdSections(got.text || `# ${s.title}\n`);
-  const have = new Set(md.sections.map((x) => x.name.toLowerCase()));
-  let text = md.head.replace(/\s*$/, "\n");
-  for (const x of md.sections) text += `\n## ${x.name}\n${x.body.replace(/\s*$/, "")}\n`.replace(/\n\n$/, "\n");
-  for (const n of BOT_SECTIONS) if (!have.has(n.toLowerCase())) text += `\n## ${n}\n\n`;
-  const back = el("div", "ask-back"), box = el("div", "ask wide");
-  const guide = el("div", "md-guide");
-  for (const [n, h] of BOT_GUIDE) { const r = el("div"); r.append(el("b", null, n), el("span", null, " " + h)); guide.append(r); }
-  guide.append(el("div", "md-note", "The bot keeps this current itself as it learns its job, and says what it changed; edit to correct it. Keep it short and concrete. Where it runs, scratch files and cleanup are told to every bot already. Takes effect on its next start or /clear."));
-  const area = el("textarea", "md-edit");
-  area.value = text;
-  area.spellcheck = false;
-  const ok = el("button", "opt", "Save"), cancel = el("button", "opt ghost", "Cancel"), row = el("div", "ask-row");
-  row.append(cancel, ok);
-  box.append(el("div", "ask-q", `Instructions for ${s.title}`), guide, area, row);
-  back.append(box);
-  document.body.append(back);
-  area.focus();
-  const first = area.value.search(/^## \S.*\n\s*(\n|$)/m); // the first empty section: start typing there
-  if (first >= 0) { const at = area.value.indexOf("\n", first) + 1; area.setSelectionRange(at, at); }
-  const close = () => back.remove();
-  cancel.onclick = close;
-  ok.onclick = async () => {
-    const out = mdSections(area.value);
-    let t = out.head.replace(/\s*$/, "\n");
-    for (const x of out.sections) t += `\n## ${x.name}\n` + (x.body.trim() ? x.body.trim() + "\n" : "");
-    const r = await window.api.botMdSet(s.host || "", s.cwd, t);
-    if (r.error) { alert(`Could not save${s.host ? " on " + hostLabel(s.host) : ""}:\n${r.error}`); return; }
-    close();
-  };
-  area.onkeydown = (e) => {
-    if (e.key === "Escape") { e.preventDefault(); close(); }
-    if (e.key === "Enter" && e.metaKey) { e.preventDefault(); ok.click(); }
-  };
-}
 
 // Ask for a line of text in a small dialog. Resolves the text, or null when cancelled.
 function ask(question, value, suggestions = []) {
@@ -807,23 +680,16 @@ async function continueOn(s, host, stay = false) {
   const where = s.host ? s.label : "this Mac";
   if (info && !info.kept && !t?.alive) {
     if (!confirm(`"${s.title}" is running on ${where} in another window. Copy it to ${hostLabel(host)} anyway? The two copies will differ.`)) return;
-  } else if ((info || t?.alive) && !stay && !s.bot && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
-  // A bot: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy). Asked first
-  // instead (a drag onto a host would move it unasked: see ownMoveOk).
-  const own = !!(s.bot);
-  let cwd = "";
-  if (own) { if (!ownMoveOk(s, hostLabel(host), info || t?.alive)) return; }
-  else {
-    const known = [...new Set(allSessions().filter((x) => x.host === host && !x.bot).map((x) => x.cwd))];
-    const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
-    cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
-    if (!cwd) return;
-  }
+  } else if ((info || t?.alive) && !stay && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
+  const known = [...new Set(allSessions().filter((x) => x.host === host).map((x) => x.cwd))];
+  const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
+  const cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
+  if (!cwd) return;
   if (t?.alive) window.api.termKill(s.id);
   if (info?.kept) await (s.host ? window.api.remoteStop(s.host, s.sid) : window.api.localStop(s.id));
   const sid = s.host ? s.sid : s.id;
-  const r = await movingTo(s, hostLabel(host), () => ownDirFirst(s, host, own, expandRemote(host, cwd), (dir) => s.host
-    ? window.api.copyHostToHost(s.host, sid, host, dir) : window.api.copyToHost(s.id, host, dir)));
+  const dir = expandRemote(host, cwd);
+  const r = await movingTo(s, hostLabel(host), () => (s.host ? window.api.copyHostToHost(s.host, sid, host, dir) : window.api.copyToHost(s.id, host, dir)));
   if (r.error) { alert(`Could not copy the session to ${host}:\n${r.error}`); return; }
   ckMovedTo(s, r.id); // (the copy has a new ID: see reId in main.js)
   await pollHost(host);
@@ -834,21 +700,6 @@ async function continueOn(s, host, stay = false) {
   if (stay) startHidden(moved);
   else { selectConn(host); openSession(id); }
   ckRelink(s.id, moved); // (its connections in the Cockpit go with it)
-}
-// Moving a bot: asked first (nothing else is asked for it). running: it stops where it is.
-function ownMoveOk(s, to, running) {
-  return confirm(`Move the bot "${s.title}" to ${to}?\n\n` + "Its folder and memory go with it. "
-    + `The original stays on ${s.host ? s.label : "this Mac"}${running ? ", stopped" : ""}.`);
-}
-// A bot's folder (and memory) copied first, to the same place on host ("": this Mac); then its
-// conversation, into it (copy(dir)). Its conversation not copied: the folder made for it goes again.
-async function ownDirFirst(s, host, own, dir, copy) {
-  if (!own) return copy(dir);
-  const d = await window.api.shelfDirCopy(s.host || "", s.cwd, host);
-  if (d.error) return d;
-  const r = await copy(d.dir);
-  if (r.error && d.made) window.api.shelfDirCopy(s.host || "", s.cwd, host, true);
-  return r;
 }
 // Start a session without showing it (the view stays as it is): it runs, as if opened and left.
 function startHidden(s) {
@@ -888,20 +739,15 @@ async function continueHere(s, stay = false) {
   const info = live[s.id];
   if (info && !info.kept && !terms.get(s.id)?.alive) {
     if (!confirm(`"${s.title}" is running on ${s.label} in another window. Copy it to this Mac anyway? The two copies will differ.`)) return;
-  } else if ((info || terms.get(s.id)?.alive) && !stay && !s.bot) {
+  } else if ((info || terms.get(s.id)?.alive) && !stay) {
     if (!confirm(`"${s.title}" is running on ${s.label}. Stop it there and continue on this Mac?`)) return;
   }
-  const own = !!(s.bot); // (a bot: no folder asked, see continueOn)
-  let folder = "";
-  if (own) { if (!ownMoveOk(s, "this Mac", info || terms.get(s.id)?.alive)) return; }
-  else {
-    const local = sessions.find((x) => baseName(x.cwd) === baseName(s.cwd))?.cwd;
-    folder = await window.api.pickFolder(local || "~");
-    if (!folder) return;
-  }
+  const local = sessions.find((x) => baseName(x.cwd) === baseName(s.cwd))?.cwd;
+  const folder = await window.api.pickFolder(local || "~");
+  if (!folder) return;
   if (terms.get(s.id)?.alive) window.api.termKill(s.id);
   if (info?.kept) await window.api.remoteStop(s.host, s.sid);
-  const r = await movingTo(s, "this Mac", () => ownDirFirst(s, "", own, folder, (dir) => window.api.copyFromHost(s.host, s.sid, dir)));
+  const r = await movingTo(s, "this Mac", () => window.api.copyFromHost(s.host, s.sid, folder));
   if (r.error) { alert(`Could not copy the session from ${s.host}:\n${r.error}`); return; }
   ckMovedTo(s, r.id); // (the copy has a new ID: see reId in main.js)
   await refresh();
@@ -1008,7 +854,6 @@ async function renameSession(s, name) {
 // Shelf and Claude show the same name for a session.
 // - A session running in Shelf's tmux but not open here (kept, or open in another Shelf): its /rename is typed into
 //   tmux when its prompt is free (see pane-rename in main.js).
-// - A bot renamed in Claude to another bot's name gets its name back (bot names are unique, see botNameTaken).
 // - A session Claude has no name for (no /rename yet) gets Shelf's, once it has been free a while (its auto title
 //   has come by then), when it runs in Shelf. Long titles (a first message) are cut.
 const FREE = ["idle", "done", "background"]; // Claude's prompt takes input
@@ -1028,23 +873,17 @@ async function flushPaneRenames() {
     }
   } finally { paneBusy = false; }
 }
-const botNames = new Map(); // bot id -> its name when last seen
 const autoTried = new Set(), freeSince = new Map();
 const titles = new Map(); // id -> Haiku's title (a promise; "" when none), asked as soon as the first message shows
 function syncNames() {
   const now = Date.now();
   for (const s of allSessions()) {
     if (s.named === undefined) continue; // not listed yet
-    if (s.bot) {
-      const was = botNames.get(s.id);
-      if (was && was !== s.title && botNameTaken(s.title, s.id)) { s.title = was; renameSession(s, was); continue; } // (shown at once)
-      botNames.set(s.id, s.title);
-    }
     if (s.named || autoTried.has(s.id)) continue;
     const t = terms.get(s.id), info = live[s.id];
     const runs = t?.alive || (info?.pid && (info.kept || info.joinable));
     if (!runs) { freeSince.delete(s.id); continue; }
-    if (!s.ai && !s.bot && !titles.has(s.id) && s.title.trim()) // ready by the time Claude's first turn ends
+    if (!s.ai && !titles.has(s.id) && s.title.trim()) // ready by the time Claude's first turn ends
       titles.set(s.id, window.api.makeTitle(s.cwd, s.title.replace(/\s+/g, " ").trim(), s.host || "").catch(() => ""));
     if (!FREE.includes(statusOf(s.id))) { freeSince.delete(s.id); continue; }
     if (!freeSince.has(s.id)) freeSince.set(s.id, now);
@@ -1054,15 +893,15 @@ function syncNames() {
   }
   flushPaneRenames();
 }
-// A bot: its name. Else Claude's own title when it made one; else a short one from Haiku (see make-title in main.js), else the first
+// Claude's own title when it made one; else a short one from Haiku (see make-title in main.js), else the first
 // message cut short. Sent with /rename, so Shelf and Claude show the same name.
 async function autoName(s) {
   const cut = (n, max) => (n.length > max ? n.slice(0, max - 1).replace(/\s+\S*$/, "") + "…" : n);
   const words = (n, max) => (n.length > max ? n.slice(0, max + 1).replace(/\s+\S*$/, "") || n.slice(0, max) : n); // whole words, no "…"
-  const made = s.ai || s.bot ? "" : words(((await titles.get(s.id)) || "").replace(/\s+/g, " ").trim(), 30);
+  const made = s.ai ? "" : words(((await titles.get(s.id)) || "").replace(/\s+/g, " ").trim(), 30);
   const now = findSession(s.id);
   if (!now || now.named) return; // renamed meanwhile
-  const name = now.ai || now.bot ? cut(now.title.replace(/\s+/g, " ").trim(), 60) // Claude's own title, if it came meanwhile
+  const name = now.ai ? cut(now.title.replace(/\s+/g, " ").trim(), 60) // Claude's own title, if it came meanwhile
     : made || cut(now.title.replace(/\s+/g, " ").trim(), 60);
   if (terms.get(s.id)?.alive) { pendingRename.set(s.id, name); flushRename(s.id); }
   else { paneRenames.set(s.id, name); flushPaneRenames(); }
@@ -1101,9 +940,6 @@ function renameInHeader(id = activeId, t = null) {
   finishRename(input, s);
 }
 
-// Bot names are unique (any host, any case): they are how you tell bots apart, and name their folders.
-const botNameTaken = (name, except) => allSessions().some((x) => x.bot && x.id !== except && x.title.toLowerCase() === name.trim().toLowerCase());
-
 function finishRename(input, s) {
   let done = false;
   const commit = async (save) => {
@@ -1112,10 +948,7 @@ function finishRename(input, s) {
     const v = input.value.trim();
     // Take the box away first: the list and header are not redrawn while it is there.
     input.replaceWith(el("span", input.closest("#list") ? "label" : null, (save && v) || s.title));
-    if (save && v && v !== s.title) {
-      if (s.bot && botNameTaken(v, s.id)) alert(`A bot named ${v} already exists.`);
-      else await renameSession(s, v);
-    }
+    if (save && v && v !== s.title) await renameSession(s, v);
     refresh();
   };
   input.onkeydown = (e) => {
@@ -1131,17 +964,14 @@ function finishRename(input, s) {
 function renderHeader() {
   renderPaneBars(); // a rename also shows in the side-by-side title bars
   const s = activeId && findSession(activeId);
-  // Changes: for sessions only (a bot's folder is Shelf's own, not a project). Open, it closes on a bot.
-  const changes = !!s && !s.bot;
-  $("session-actions").classList.toggle("hidden", !changes);
+  $("session-actions").classList.toggle("hidden", !s);
   cvButton();
   syncChanges();
   if (document.activeElement && $("title").contains(document.activeElement)) return;
   const cockpit = !s && cockpitShown();
-  $("title").textContent = s ? s.title : cockpit ? "Cockpit" : homeKind === "bot" ? "New bot" : "New session";
-  // The name, and its folder after it (a bot's folder is Shelf's own: not shown; on a host, the host's name
-  // instead). The host is in the sidebar's connection menu.
-  const where = s && !s.bot ? tildePath(s) : "";
+  $("title").textContent = s ? s.title : cockpit ? "Cockpit" : "New session";
+  // The name, and its folder after it. The host is in the sidebar's connection menu.
+  const where = s ? tildePath(s) : "";
   $("title").title = s ? "Click to rename" : "";
   $("subtitle").textContent = where ? shortPath(where) : s && s.host ? s.label : "";
   $("subtitle").title = where;
@@ -1152,10 +982,10 @@ function tildePath(s) {
   return home && (s.cwd === home || s.cwd.startsWith(home + "/")) ? "~" + s.cwd.slice(home.length) : s.cwd;
 }
 
-// After stopping or deleting what is on screen: side by side, its pane goes; alone, the new-session page (new bot) shows.
+// After stopping or deleting what is on screen: side by side, its pane goes; alone, the new-session page shows.
 function leaveView(id) {
   if (split.length > 1 && split.includes(id)) closePane(id);
-  else if (activeId === id) { const s = findSession(id); goHome(null, null, false, s?.bot ? "bot" : "session"); }
+  else if (activeId === id) goHome();
 }
 // This window was opened by dragging a session out of another (see pop-out in main.js): that session, once listed
 // (a host's: after its first listing, up to 15 s).
@@ -1960,7 +1790,6 @@ async function followClear(oldId, newId) {
     if (homeSplit?.layout) swap(homeSplit.layout);
     split = split.map((x) => (x === oldId ? newId : x));
     for (const [k, v] of lastActive) if (v === oldId) lastActive.set(k, newId);
-    for (const v of lastInViews.values()) for (const k in v) if (v[k] === oldId) v[k] = newId;
     if (homeSplit?.focus === oldId) homeSplit.focus = newId;
     // Its own choices go with it: chat or terminal (else a chat picked by hand stays on screen, read no more), and
     // hidden from the Cockpit.
@@ -2282,7 +2111,7 @@ function equalLayout() {
 function renderPaneBars() {
   for (const k of split) {
     const t = terms.get(k), s = findSession(k);
-    if (t && s && !t.bar.contains(document.activeElement)) { t.bar.textContent = s.title; t.bar.parentElement.title = s.bot ? s.host || "" : (s.host ? s.host + ":" : "") + s.cwd; }
+    if (t && s && !t.bar.contains(document.activeElement)) { t.bar.textContent = s.title; t.bar.parentElement.title = (s.host ? s.host + ":" : "") + s.cwd; }
   }
 }
 
@@ -2557,8 +2386,7 @@ for (const pick of document.querySelectorAll(".tty-ctx .pick")) {
 const agentCache = new Map();
 let agentReq = 0;
 async function loadAgents() {
-  // A new bot's folder is made when it starts: its agents are yours and your plugins'.
-  const host = newHost, folder = homeKind === "bot" ? (host ? "~" : panel.home) + "/.cache/shelf/bots" : newFolder;
+  const host = newHost, folder = newFolder;
   const key = `${host}|${folder}`, req = ++agentReq;
   const sel = $("agent-select"), keep = sel.value;
   let list = agentCache.get(key);
@@ -2600,7 +2428,6 @@ const fitPrompt = () => {
   p.style.overflowY = p.scrollHeight > p.clientHeight + 2 ? "auto" : "hidden";
 };
 $("prompt").addEventListener("input", fitPrompt);
-$("prompt").addEventListener("input", () => $("prompt-msg").classList.add("hidden")); // a taken bot name (see newBot)
 
 // Keys on the new-session page (shown in each word's tooltip): each opens that word's menu. ⌘F (the folder) comes
 // through the Edit menu's Find.
@@ -2683,21 +2510,6 @@ function restoreHomeSplit() {
   activeId = ls.includes(h.focus) ? h.focus : ls[0]; // (its focus can have left it: gone to another window, say)
   h.focus = activeId;
   return h;
-}
-// The new-session page makes a session, or (kind "bot") a bot.
-function goNew(side = false) {
-  if (viewMode !== "code") goHome(null, null, false, viewKind());
-  else goHome(null, null, side);
-}
-function setHomeKind(kind) {
-  const was = homeKind;
-  homeKind = kind;
-  $("home").classList.toggle("bot", kind === "bot");
-  renderHeader();
-  $("home-kind").textContent = `new ${kind}`;
-  $("prompt-msg").classList.add("hidden");
-  $("prompt").placeholder = kind === "bot" ? "name your bot… (Shift+Enter: its job)" : "describe a task…";
-  if (was !== kind && (was === "bot" || kind === "bot")) loadAgents(); // a bot's agents are not a project's
 }
 // The new-session page's backdrop: a patch of dots for each session, live for the ones open in Shelf. Drawn about 12 times a second, only while the page shows and the window is in front; still with
 // reduced motion. Its greys are the theme's (Settings colors), and it stays clear of the text.
@@ -2845,8 +2657,7 @@ window.__ckDots = makeDots({ page: "cockpit", canvas: "ck-dots", pos: new Map(),
 // The sidebar's scroll bar: shown while it scrolls, gone a moment after (see #list.scrolling in style.css).
 { let hide = 0; $("list").addEventListener("scroll", () => { $("list").classList.add("scrolling"); clearTimeout(hide); hide = setTimeout(() => $("list").classList.remove("scrolling"), 900); }, { passive: true }); } // for renderList, which can run before this point while the page loads
 
-function goHome(folder, host, side = false, kind = null) {
-  setHomeKind(kind || viewKind()); // the page follows the sidebar's view
+function goHome(folder, host, side = false) {
   if (layout) homeSplit = { layout: structuredClone(layout), focus: activeId, side };
   else if (homeSplit) homeSplit.side = side;
   else if (side && activeId) homeSplit = { layout: { id: activeId }, focus: activeId, side };
@@ -2872,55 +2683,6 @@ $("folder-btn").onclick = async () => {
   const f = await window.api.pickFolder(newFolder);
   if (f) setFolder(f);
 };
-
-// A new bot: its name (required), then its folder with its settings (agent, model, mode), then Claude in it.
-async function newBot() {
-  if (hostDown()) return;
-  // The first line is its name; the lines after it (Shift+Enter), its job.
-  const [first, ...rest] = $("prompt").value.split("\n");
-  const name = first.trim().split(/\s+/).join(" "), job = rest.join("\n").trim();
-  const need = (msg) => {
-    $("prompt").focus(); $("prompt").classList.remove("need"); void $("prompt").offsetWidth; $("prompt").classList.add("need");
-    $("prompt-msg").textContent = msg || ""; $("prompt-msg").classList.toggle("hidden", !msg);
-  };
-  if (!name) return need();
-  if (botNameTaken(name)) return need(`A bot named ${name} already exists.`);
-  const host = newHost, sid = await window.api.newId();
-  const agent = $("agent-pick").classList.contains("hidden") ? "" : $("agent-select").value;
-  const model = $("model-select").value, mode = $("mode-select").value;
-  const made = await window.api.botCreate(host, sid, { agent, model, mode, name, job, sections: BOT_SECTIONS });
-  if (made.taken) return need(`${made.error} Choose another name.`);
-  if (made.error) { alert(`Could not make the bot's folder${host ? " on " + hostLabel(host) : ""}:\n${made.error}`); return; }
-  const id = host ? `${host}::${sid}` : sid;
-  await window.api.rename(id, name);
-  pending.push({ id, cwd: made.dir, title: name, mtime: Date.now(), pinned: false, archived: false, bot: true,
-    ...(host ? { host, sid, label: hostLabel(host) } : {}) });
-  $("prompt").value = "";
-  fitPrompt();
-  // Made on another connection than the sidebar's: the sidebar goes to it, as for a new session (see startNew).
-  if ((host || "") !== conn) {
-    if (activeId) lastActive.set(conn, activeId);
-    lastSplit.set(conn, layout ? JSON.parse(JSON.stringify(layout)) : homeSplit?.layout || null);
-    homeSplit = null;
-    setLayout(null);
-    conn = host || "";
-    localStorage.setItem(connKey(), conn);
-  }
-  if (split.length) { const f = findLeaf(activeId); if (f) { f.node.id = id; setLayout(layout); } else setLayout(null); }
-  homeSplit = null; // the new-session page is left: its split does not come back later
-  activeId = id;
-  if ($("keep-check").checked && !$("keep-label").classList.contains("hidden")) await window.api.setKeepAlive(id, true);
-  makeTerm(id, made.dir, host);
-  showTerm(id);
-  renderList();
-  const args = ["--session-id", sid];
-  if (mode) args.push("--permission-mode", mode);
-  if (model) args.push("--model", model);
-  if ($("effort-select").value) args.push("--effort", $("effort-select").value);
-  if (agent) args.push("--agent", agent);
-  await startTerm(id, args);
-  renderHeader();
-}
 
 async function startNew() {
   if (hostDown()) return;
@@ -3015,7 +2777,7 @@ let homeStarting = false; // (sent twice while the first one starts, a host's an
 const startHome = () => {
   if (homeStarting) return;
   homeStarting = true;
-  Promise.resolve().then(() => (homeKind === "bot" ? newBot() : startNew()))
+  Promise.resolve().then(() => startNew())
     .catch((e) => console.error(e)).finally(() => { homeStarting = false; });
 };
 $("send-btn").onclick = startHome;
@@ -3694,10 +3456,10 @@ $("file-up").onclick = () => {
 
 // Changes and the file panel belong to the host you open them on, as the terminal panel does: each stays
 // beside the sessions you open there until you close it or open another right panel, hides on other hosts,
-// and is back when you return. The new-session screen (and, for Changes, a bot) only hide it meanwhile.
+// and is back when you return. The new-session screen only hides it meanwhile.
 function syncChanges() {
   const s = activeId && findSession(activeId);
-  const want = !!s && !s.bot && changesOpen.has(s.host || "");
+  const want = !!s && changesOpen.has(s.host || "");
   const file = !!s && !want && fileHost === (s.host || "") && !shellOpen.has(fileHost);
   const changed = want !== !$("changes").classList.contains("hidden") || file !== !$("filepane").classList.contains("hidden");
   if (!changed) return;
@@ -3709,7 +3471,7 @@ function syncChanges() {
 }
 function toggleChanges() {
   const s = activeId && findSession(activeId);
-  if (!s || s.bot) return; // sessions only (see renderHeader)
+  if (!s) return;
   if ($("changes").classList.contains("hidden")) { shellOpen.delete(shellContext().host); hideShellView(); } // one right panel at a time
   $("filepane").classList.add("hidden");
   if (fileHost === (s.host || "")) fileHost = null;
@@ -3962,17 +3724,15 @@ function toggleSidebar() {
 }
 $("collapse-btn").onclick = toggleSidebar;
 $("expand-btn").onclick = toggleSidebar;
-$("new-btn").onclick = (e) => goNew(e.metaKey ? (e.altKey ? "down" : "right") : false);
-$("mode-code").onclick = () => setView("code");
-$("mode-bot").onclick = () => setView("bot");
+$("new-btn").onclick = (e) => goHome(null, null, e.metaKey ? (e.altKey ? "down" : "right") : false);
 // ✕ in the search box while it has text clears it.
 const searchMark = () => {
   const on = !!$("search").value;
   $("search-clear").classList.toggle("hidden", !on);
 };
 const clearSearch = () => { $("search").value = ""; searchMark(); renderList(); };
-// Search (⌕, ⌘K): a small window in the middle, over the rest blurred. What it finds: the sessions of the sidebar's
-// kind (code, bots; archived ones while the sidebar shows them) whose name or folder has the text, on every
+// Search (⌕, ⌘K): a small window in the middle, over the rest blurred. What it finds: the sessions
+// (archived ones while the sidebar shows them) whose name or folder has the text, on every
 // connection (this one's first, the others under their names), and from 3 letters those whose conversation has it
 // ("In conversation"). Empty, it lists this connection's latest. ↑/↓ and Enter, or a click, open one; Esc, a click
 // outside, or ⌘K again close it. (The sidebar no longer filters.)
@@ -3995,7 +3755,7 @@ function sfHide() {
 }
 function sfRender() {
   const q = $("sfind-q").value.trim().toLowerCase(), list = $("sfind-list");
-  const kind = (s) => viewOf(s) === viewMode && (s.bot || s.archived === showArchived);
+  const kind = (s) => s.archived === showArchived;
   const groups = [];
   if (!q) groups.push([conn, "", allSessions().filter((s) => (s.host || "") === conn && kind(s)).sort((a, b) => b.mtime - a.mtime).slice(0, 10)]);
   else {
@@ -4013,7 +3773,7 @@ function sfRender() {
     if (head) list.append(el("div", "sfind-head", head));
     for (const s of items) {
       const r = el("div", "sfind-row");
-      r.append(el("span", "sfind-name", s.title || "Untitled"), el("span", "sfind-where", s.bot ? "" : "\u200e" + tildePath(s) + "\u200e"));
+      r.append(el("span", "sfind-name", s.title || "Untitled"), el("span", "sfind-where", "\u200e" + tildePath(s) + "\u200e"));
       const st = statusOf(s.id), d = st ? statusDot(s.id, st) : el("span", "dot");
       r.prepend(d); // (as the sidebar shows it; none: an empty space, so the names line up)
       r.onmousemove = () => { if (sfSel !== rows.indexOf(r)) { sfSel = rows.indexOf(r); sfMark(); } };
@@ -4116,7 +3876,7 @@ function renderConns() {
 const lastActive = new Map(); // connection -> session id last open there
 const lastSplit = new Map(); // connection -> the layout tree of the sessions on screen there
 function selectConn(h) {
-  if (activeId) { lastActive.set(conn, activeId); const s = findSession(activeId); if (s) lastInView()[viewOf(s)] = activeId; }
+  if (activeId) lastActive.set(conn, activeId);
   lastSplit.set(conn, layout ? JSON.parse(JSON.stringify(layout)) : homeSplit?.layout || null);
   homeSplit = null; // the split of the new-session screen belongs to the connection left
   conn = h;
@@ -4133,22 +3893,17 @@ function selectConn(h) {
       lastSplitKey = split.join(","); // not a new set of sessions: keep the sizes
       if (split.length && !split.includes(back)) back = split[0];
     }
-    // The sidebar shows the view of what comes on screen: the one reopened, else the view last used here.
     const s = back && findSession(back);
-    if (s) setView(viewOf(s), false); else loadView();
     if (s) openSession(back);
     else goHome(startFolder(h) || (h ? null : newFolder), h);
-  } else setView(viewOf(cur), false);
+  }
   renderList();
 }
 
 window.api.onMenu((action) => {
   if (helpFind && /^find/.test(action)) return helpFind(action); // Shelf Help is open: Find searches it
   if (action.startsWith("session:")) return sessionShortcut(action.slice(8));
-  if (action === "new") { setView("code", false); goHome(null, null, false, "session"); }
-  if (action === "bot") { setView("bot", false); goHome(null, null, false, "bot"); }
-  if (action === "view-bot") setView("bot");
-  if (action === "view-code") setView("code");
+  if (action === "new") goHome();
   if (action === "refresh") { refresh(); pollRemote(); }
   if (action === "sidebar") toggleSidebar();
   if (action === "changes") toggleChanges();
@@ -4158,7 +3913,7 @@ window.api.onMenu((action) => {
     const cvT = activeId && terms.get(activeId);
     if ($("home").classList.contains("hidden") && cvT?.cv && cvOn(activeId) && !cvT.el.classList.contains("cv-raw")) return;
     if ($("home").classList.contains("hidden")) claudeFind("find").then((ok) => ok || openFind());
-    else if (homeKind === "session") $("folder-btn").click(); // the new-session page: choose the folder
+    else $("folder-btn").click(); // the new-session page: choose the folder
   }
   if (action === "find-next") claudeFind("next").then((ok) => ok || findStep(true));
   if (action === "find-prev") claudeFind("prev").then((ok) => ok || findStep(false));
@@ -4318,7 +4073,7 @@ window.api.onPanelUpdated(async () => {
 
 // ---------- cockpit ----------
 
-// One page with every live session and bot of this workspace, here and on its hosts (not those hidden from
+// One page with every live session of this workspace, here and on its hosts (not those hidden from
 // it in their ⋯ menu), each with its one-sentence answer to a status question. Asked when you click, and (when turned
 // on, on Settings) each time one finishes work, except the one on screen. The question goes as Claude's /btw, a side
 // question: it answers from the whole conversation, in a box over its screen, and nothing is added to the conversation.
@@ -4377,7 +4132,7 @@ const ckSave = () => {
   } catch {}
 };
 const cockpitShown = () => !$("cockpit").classList.contains("hidden");
-// Every running session and bot (not archived ones, or ones hidden from it).
+// Every running session (not archived ones, or ones hidden from it).
 // (Also one being moved to another host: its Claude stopped for the copy, it stays until it runs there.)
 // (Also one being moved to another host: its Claude stopped for the copy, it stays until its copy runs there, for
 // up to 5 s after the copy, so it does not blink out and in on the way.)
@@ -4886,7 +4641,7 @@ function renderCockpit() {
   all.disabled = !items.length;
   all.onclick = () => ckAsk(items.map((x) => x.s.id));
   bar.append(el("span", "spacer"), all);
-  if (!items.length && !conns().length) { page.replaceChildren(dots, bar, el("div", "ck-empty", "No live sessions or bots.")); window.__ckDots?.start(); return; }
+  if (!items.length && !conns().length) { page.replaceChildren(dots, bar, el("div", "ck-empty", "No live sessions.")); window.__ckDots?.start(); return; }
   // The graph already on the page stays in it (taken out and put back, a box being typed in would lose its focus).
   const oldBar = ckG.box?.parentNode === page && page.querySelector(".ck-bar");
   if (oldBar) { oldBar.replaceWith(bar); ckGraph(items); }
@@ -4898,7 +4653,6 @@ function ckOpen(id) {
   const s = findSession(id), c = s?.host || "";
   if (!s) return;
   if (c !== conn) { lastActive.set(c, id); lastSplit.delete(c); return selectConn(c); } // (it opens it, in its view: not twice, a Cancel asked again)
-  if (viewOf(s) !== viewMode) setView(viewOf(s), false); // the sidebar in its view: a bot's in Bots
   if (activeId !== id) openSession(id);
 }
 
@@ -4915,7 +4669,7 @@ function ckTip(n) {
   const when = e.phase === "open" ? "box open" : e.at ? ago(e.at) : "";
   const text = ckText(e), note = ckNote(e) ? CK_PHASE[ckNote(e)] || "" : e.at ? "" : "Not asked yet";
   tip.replaceChildren(head);
-  if (s.bot || when || ckHostDown(s.host)) tip.append(el("div", "ck-tip-sub", [ckHostDown(s.host) && "not connected", s.bot && "bot", when].filter(Boolean).join(" · ")));
+  if (when || ckHostDown(s.host)) tip.append(el("div", "ck-tip-sub", [ckHostDown(s.host) && "not connected", when].filter(Boolean).join(" · ")));
   if (e.at && text) tip.append(el("div", "ck-tip-sum", text));
   if (note) tip.append(el("div", "ck-tip-sum ck-note", note));
   ckTipPlace(n.x, n.y, n.r);
@@ -5152,7 +4906,7 @@ function ckGraph(items) {
     want.add(s.id);
     // A ring: finished, with work still running in the background (agents, shells, monitors, scheduled jobs), as the
     // sidebar's small badge on a blue dot. Not on one working.
-    ckNode(s.id, { parent: "host:" + (s.host || ""), label: s.title, info: { s, e, st }, r: 30, kind: s.bot ? "bot" : "",
+    ckNode(s.id, { parent: "host:" + (s.host || ""), label: s.title, info: { s, e, st }, r: 30,
       cls: "ses " + st + (st === "done" && bgWork(s.id) ? " bg" : "") + (ckHostDown(s.host) ? " stale" : "") });
   }
   // Scheduled jobs (durable, and session-only: "temp", a dashed ring): a node each (a clock and when it runs), by its host, linked to its session while that runs;
@@ -5218,11 +4972,9 @@ function ckNode(id, o) {
     const grow = svgEl("g", was ? {} : { class: "ckg-grow" }); // grows in, once (a moved one is there already)
     grow.addEventListener("animationend", () => grow.removeAttribute("class"), { once: true });
     grow.append(n.ring, n.c, n.t);
-    // A small icon above its text: a clock (a job), a server (a host, This Mac too), a prompt (a session),
-    // or a robot (a bot), as the sidebar's.
+    // A small icon above its text: a clock (a job), a server (a host, This Mac too), a prompt (a session).
     const icon = o.job ? [["circle", { r: 4.2 }], ["path", { d: "M0,-2.3 V0 L1.7,1.2" }]]
       : o.host ? [["rect", { x: -5.5, y: -5, width: 11, height: 4.4, rx: 1 }], ["rect", { x: -5.5, y: 0.6, width: 11, height: 4.4, rx: 1 }], ["path", { d: "M-3.3,-2.8 h0.01 M-3.3,2.8 h0.01" }]]
-      : o.kind === "bot" ? [["rect", { x: -5, y: -3, width: 10, height: 7.5, rx: 1.5 }], ["path", { d: "M0,-3 V-5.5 M-2.2,0.5 h0.01 M2.2,0.5 h0.01" }]]
       : [["path", { d: "M-5,-3 L-2,0 L-5,3 M0,3.5 H5" }]];
     // (A session's at the top inside its circle, so its name has room for three lines.)
     const ic = svgEl("g", { class: "ckg-icon", transform: `translate(0,${o.host ? -12 : o.job ? -8 : o.agent ? 0 : -o.r + 8})` });
@@ -5647,7 +5399,6 @@ function ckShowConn(c) {
   conn = c;
   try { localStorage.setItem(connKey(), c); } catch {}
   setFolder(startFolder(c) || (c ? null : newFolder), c); // (new sessions and terminals: on it too, as selectConn does)
-  loadView();
   renderList();
   if (!$("shellpane").classList.contains("hidden")) renderShells(); // (the terminal panel: its tabs)
 }
@@ -7004,8 +6755,7 @@ setTimeout(() => window.api.whatsNew().then((r) => r && showWhatsNew(r.since, r.
   try { activeOrder = JSON.parse(localStorage.getItem("activeOrder:" + panel.id)) || []; } catch {}
   folderView = await window.api.folderViewGet();
   conn = localStorage.getItem(connKey()) ?? localStorage.getItem(connKey(1)) ?? "";
-  loadView();
-  setHomeKind(viewKind()); // the first page, as the view
+  renderHeader();
   syncPick("mode-select", "mode-text");
   syncPick("model-select", "model-text");
   syncPick("effort-select", "effort-text");
@@ -7021,7 +6771,7 @@ setTimeout(() => window.api.whatsNew().then((r) => r && showWhatsNew(r.since, r.
   localTmux = await window.api.localTmux();
   hosts = await window.api.hosts();
   hostsLoaded = true;
-  if (!conns().includes(conn)) { conn = conns()[0] || ""; loadView(); if (!activeId) setHomeKind(viewKind()); }
+  if (!conns().includes(conn)) { conn = conns()[0] || ""; }
   // The connection shown last: its own start folder (the folder chosen above is on this Mac). A host's "~" is known
   // after its first listing; pollRemote fills it in then.
   if (conn) setFolder(startFolder(conn), conn); else setHost("");
@@ -8361,7 +8111,7 @@ async function voxAsk(what, arg) {
     const cwd = String((arg && arg.cwd) || ""), host = String((arg && arg.host) || ""), up = () => !!(activeId && terms.get(activeId)?.alive && activeId !== was);
     const was = activeId, typed = $("prompt").value; // (what you typed on the new-session page stays for you)
     if (!cwd) return false;
-    goHome(cwd, host, false, "session");
+    goHome(cwd, host);
     $("prompt").value = "";
     await startNew();
     $("prompt").value = typed;

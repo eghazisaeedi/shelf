@@ -8,7 +8,7 @@ Mac or on a remote host over SSH.
 <table>
   <tr>
     <td align="center"><a href="docs/shelf-terminal.png"><img src="docs/shelf-terminal.png" alt="A session in terminal view" width="220"></a><br>Terminal view</td>
-    <td align="center"><a href="docs/shelf-cockpit.png"><img src="docs/shelf-cockpit.png" alt="The Cockpit: sessions, a bot, a scheduled job, sub-agents and messages between sessions" width="220"></a><br>Cockpit</td>
+    <td align="center"><a href="docs/shelf-cockpit.png"><img src="docs/shelf-cockpit.png" alt="The Cockpit: sessions, a scheduled job, sub-agents and messages between sessions" width="220"></a><br>Cockpit</td>
     <td align="center"><a href="docs/shelf-phone-list.png"><img src="docs/shelf-phone-list.png" alt="The session list on a phone" width="100"></a><br>Phone</td>
     <td align="center"><a href="docs/shelf-phone-chat.png"><img src="docs/shelf-phone-chat.png" alt="A session in chat view on a phone" width="100"></a><br>Phone chat</td>
   </tr>
@@ -24,7 +24,6 @@ Mac or on a remote host over SSH.
 - **Split view** — up to 6 sessions side by side.
 - **Keep running** — sessions run in `tmux`, so they go on when you quit Shelf or lose the connection.
 - **Remote hosts** — run and see sessions on a cloud desktop or server over SSH, next to your local ones.
-- **Bots** — named Claudes with their own folder and memory.
 - **Cockpit** — a live graph of hosts, sessions, jobs and sub-agents, with a one-line status of each, and
   connections that let one session work with another.
 - **Changes and files** — see git changes of the session's folder, and ⌘-click a path to open the file.

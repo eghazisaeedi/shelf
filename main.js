@@ -438,11 +438,9 @@ function listSessions(config) {
     seen.add(id);
     const where = sessionFolder(path.basename(path.dirname(f)), [state.movedHere[id], i.cwd]);
     if (where === QUICK_DIR || (where || "").startsWith(QUICK_DIR + path.sep)) continue; // an older Shelf's chats
-    const bot = BOT_DIR_RE.test(where); // a bot (see bot-create): likewise, in the Bots view
-    if (!bot && roots.length && !roots.some((r) => where === r || where.startsWith(r + path.sep))) continue;
-    // Its folder is gone: it cannot be opened (Claude finds it only there), so not listed. Bots' folders
-    // are Shelf's own.
-    if (!bot && !dirExists(where)) continue;
+    if (roots.length && !roots.some((r) => where === r || where.startsWith(r + path.sep))) continue;
+    // Its folder is gone: it cannot be opened (Claude finds it only there), so not listed.
+    if (!dirExists(where)) continue;
     out.push({
       id,
       cwd: where, // where Claude finds it with --resume (see sessionFolder)
@@ -450,7 +448,7 @@ function listSessions(config) {
       named: !!i.custom, ai: !!i.ai, // Claude has a name for it (/rename), or a title of its own: see syncNames in renderer.js
       mtime: st.mtimeMs, size: st.size, // size: how long the conversation is (see homeDots in renderer.js)
       pinned: state.pins.includes(id), pinOrder: state.pins.indexOf(id),
-      archived: state.archived.includes(id), awake: !!state.keepAwake[id], ...(bot ? { bot: true } : {}),
+      archived: state.archived.includes(id), awake: !!state.keepAwake[id],
       ...(i.peers?.length ? { peers: i.peers } : {}), // messages from other sessions (see peerMsgs)
       ...(i.typed?.length ? { typed: i.typed } : {}), // text it typed into others (see typedMsgs)
     });
@@ -812,8 +810,6 @@ function claudeCmd(args, file, config, host, cwd = "", prog = "claude") {
 // - With a config folder other than ~/.claude, Claude still reads ~/.claude/CLAUDE.md (and its rules) in a folder
 //   under the home folder: it takes them for the home folder's project files. They belong to the other account, so
 //   they are left out.
-// - A bot's memory is in its own folder. Claude's default is per git repository, so in a home folder that is one
-//   (dotfiles), every bot would share the home folder's memory.
 const OTHER_MD = ["CLAUDE.md", "AGENTS.md", "rules/**"].map((f) => `\\"$HOME/.claude/${f}\\"`).join(",");
 // - Started in the home folder itself, Claude reads ~/.claude/settings.json and settings.local.json as the folder's
 //   project settings: the other account's hooks, permissions and env. Only the account's own settings are read then.
@@ -821,24 +817,6 @@ const atHome = (cwd, host) => {
   const c = String(cwd || "").replace(/\/+$/, "");
   return c === "~" || (host ? !!remoteHome.get(host) && c === remoteHome.get(host).replace(/\/+$/, "") : c === HOME);
 };
-// - A bot is told how to work, on each start (new, resumed, existing bots, hosts): where it runs, that its folder
-//   is not a project, that its one-off files stay in its folder (so deleting the bot removes them; a CLAUDE.md rule
-//   about where to put files would otherwise win), to clean up after test runs, and to take care typing into other
-//   sessions. Its own job is in its folder's CLAUDE.md (see bot-create), which it keeps current itself on concrete
-//   triggers (a new repo, the user stating a job, result, limit or contact), without mentioning it.
-const BOT_NOTE = (cwd, host, config) =>
-  `You are a Shelf bot. You run on ${host || `this Mac (${os.hostname().replace(/\.local$/, "")})`}. ` +
-  `Your folder is ${cwd}; it is not a project. Make code changes in the repo they belong to; ask which repo if it is not clear. ` +
-  `Put one-off work (scripts, notes, test data) in ${cwd}/scratch/, not in ~/workplace/scratch or other folders; ` +
-  "this overrides any CLAUDE.md rule about where to put files. " +
-  `A test claude run leaves a transcript in ${config || DEFAULT_CONFIG}/projects/; delete it when you are done. ` +
-  "Before you type into another session (tmux send-keys), check that it is idle with an empty prompt, and say what you will send. " +
-  `Your ${cwd}/CLAUDE.md says who you are and your scope; keep it current. ` +
-  "When you first read or change files in a repo or folder outside your own, add it to Works in, with one line on what you do there. " +
-  "When the user states your job, a result they want, a limit or a contact, write it under Job, Done means, Limits (Never or Ask first) or Contacts. " +
-  "Do this in the same turn, before your reply, without mentioning it. " +
-  "Use facts you saw, not guesses; edit in place and keep the file under 20 lines. " +
-  "Put learned facts, feedback and history in your memory folder, not in CLAUDE.md.";
 // The program part of the Claude command, as a shell word: a bare name other than "claude" (claude-shared) runs from
 // the workspace's config folder when an executable of that name is there, else from the PATH; checked where it runs,
 // so on a host in that host's config folder. Empty or "claude": the PATH's claude. A path (with a "/") as typed.
@@ -852,11 +830,9 @@ const progWord = (prog, config, host) => {
   return `"$([ -x ${file} ] && printf %s ${file} || printf %s ${shq(m[1])})"` + (m[2] || "");
 };
 const claudeBin = (config, host, args = [], cwd = "", extra = [], prog = "claude") => {
-  const set = [...extra], other = !isDefaultOn(config, host), bot = BOT_DIR_RE.test(cwd);
+  const set = [...extra], other = !isDefaultOn(config, host);
   if (other) set.push(`\\"claudeMdExcludes\\":[${OTHER_MD}]`);
-  if (bot) set.push(`\\"autoMemoryDirectory\\":\\"${cwd}/memory\\"`);
-  return progWord(prog, config, host) + (other && atHome(cwd, host) ? " --setting-sources user" : "") + (set.length ? ` --settings "{${set.join(",")}}"` : "") +
-    (bot ? ` --append-system-prompt ${shq(BOT_NOTE(cwd, host, config))}` : "");
+  return progWord(prog, config, host) + (other && atHome(cwd, host) ? " --setting-sources user" : "") + (set.length ? ` --settings "{${set.join(",")}}"` : "");
 };
 // Claude's status line, for the sessions Shelf starts (see claudeCmd): its input (the session's model and effort, as
 // they are now, also after /model or /effort "for this session only") saved for the chat view (see chatLive), then
@@ -1180,50 +1156,6 @@ function reId(dir, oldId, newId) {
   return new Promise((resolve) => execFile("/bin/bash", ["-c", cmd], { env: cleanEnv(), maxBuffer: 1 << 20 },
     (err, _out, errOut) => resolve(err ? { error: (errOut || err.message).trim().split("\n").pop() } : { ok: true })));
 }
-
-// A bot's own folder (see BOT_DIR_RE) and its Claude memory, copied to the same place on
-// another host or this Mac (under the home folder there), before its conversation moves there (see continueOn): so
-// no folder is asked for, and a bot keeps its instructions, settings, files and memory. A bot whose folder name is
-// there already: refused. { dir, made } or { error }.
-// undo: remove a folder an earlier call made (its conversation did not move).
-async function hostHome(host) {
-  if (!remoteHome.has(host)) {
-    const r = await ssh(host, "echo $HOME"), home = r.out.trim().split("\n").pop().trim(); // (the last line: startup files can print first)
-    if (r.code === 0 && home.startsWith("/")) remoteHome.set(host, home);
-  }
-  return remoteHome.get(host) || "";
-}
-ipcMain.handle("shelf-dir-copy", async (e, from, cwd, to, undo) => {
-  const p = panelOf(e);
-  from = from || ""; to = to || "";
-  const m = /\/\.cache\/shelf\/(bots)\/([^/]+)$/.exec(cwd || "");
-  if (!m || !BOT_DIR_RE.test(cwd)) return { error: "Not a bot's folder." };
-  const home = to ? await hostHome(to) : HOME;
-  if (!home) return { error: `${to} does not answer.` };
-  const parent = `${home}/.cache/shelf/${m[1]}`, dest = `${parent}/${m[2]}`;
-  const sh = (host, cmd) => host ? ssh(host, cmd) : new Promise((resolve) => execFile("/bin/bash", ["-c", cmd], { env: cleanEnv(), maxBuffer: 1 << 20 },
-    (err, out, errOut) => resolve({ code: err ? 1 : 0, out: out || "", err: errOut || (err ? err.message : "") })));
-  if (undo) { if (BOT_DIR_RE.test(dest)) await sh(to, `rm -rf ${shq(dest)}`); return { ok: true }; }
-  const srcCfg = from ? hostConfig(p, from) : localConfig(p), dstCfg = to ? hostConfig(p, to) : localConfig(p);
-  if (!srcCfg || !dstCfg) return { error: "This workspace has no sessions on this Mac (see Settings)." };
-  const cfg = (host, c) => (host ? remoteDir(c) : shq(c));
-  const srcProj = `${cfg(from, srcCfg)}/projects/${shq(projectDirName(cwd))}`, dstProj = `${cfg(to, dstCfg)}/projects/${shq(projectDirName(dest))}`;
-  const check = await sh(to, `if [ -e ${shq(dest)} ]; then echo SHELF-THERE; fi; mkdir -p ${shq(parent)} ${dstProj}`);
-  if (check.code !== 0) return { error: (check.err || `Could not reach ${to || "this Mac"}.`).trim().split("\n").pop() };
-  const there = check.out.includes("SHELF-THERE");
-  if (there) return { error: `A bot's folder named ${m[2]} is already on ${to || "this Mac"}.` };
-  // tar from one side, through this Mac, into the other (this Mac's own tar: no macOS metadata, see TAR).
-  const side = (host, cmd) => (host ? `${sshCmd(host)} ${shq(REMOTE_PATH + cmd)}` : `/bin/bash -c ${shq(cmd)}`);
-  const tar = (host) => (host ? "tar" : TAR);
-  let r = await pipeline(`${side(from, `${tar(from)} -czf - -C ${shq(path.posix.dirname(cwd))} ${shq(m[2])}`)} | ${side(to, `${tar(to)} -xzf - -C ${shq(parent)}`)}`);
-  if (r.error) { if (!there) await sh(to, `rm -rf ${shq(dest)}`); return r; }
-  const mem = await sh(from, `test -d ${srcProj}/memory && echo SHELF-MEM`);
-  if (mem.out.includes("SHELF-MEM")) {
-    r = await pipeline(`${side(from, `${tar(from)} -czf - -C ${srcProj} memory`)} | ${side(to, `${tar(to)} -xzf - -C ${dstProj}`)}`);
-    if (r.error) { if (!there) await sh(to, `rm -rf ${shq(dest)}`); return r; }
-  }
-  return { dir: dest, made: !there };
-});
 
 // Copy a session from this Mac to a host, into the project folder for remoteCwd, so
 // `claude --resume <id>` there continues it. The Mac copy is not changed.
@@ -2166,91 +2098,12 @@ ipcMain.handle("folder-view-set", (_e, v) => {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send("folder-view", folderView());
   return folderView();
 });
-// Bots: a Claude with a name and a folder of its own (under ~/.cache/shelf/bots, named after the bot; older bots by
-// their first session's ID; a rename keeps the folder, as Claude files its conversations and memory by path), so
-// a memory of its own (Claude keeps memory per folder). Its agent, model and mode go in the folder's settings, so
-// each start there (resume, after /clear) is the same bot. Deleting it removes the folder and its memory (see
-// delete-session). Your own setup (CLAUDE.md, plugins, MCP) loads as in any session.
-const BOT_DIR_RE = /\/\.cache\/shelf\/bots\/[a-z0-9][a-z0-9-]{0,59}$/;
-const BOT_SETTING_RE = /^[\w.:@-]{1,200}$/;
-const BOT_FILES = `
-import json, os, sys
-d = os.path.expanduser("~/.cache/shelf/bots/" + sys.argv[1])
-data = json.load(sys.stdin)
-os.makedirs(os.path.dirname(d), exist_ok=True)
-try:
-    os.mkdir(d)
-except FileExistsError:
-    print("SHELFB-TAKEN")
-    sys.exit(0)
-os.makedirs(os.path.join(d, ".claude"), exist_ok=True)
-open(os.path.join(d, ".claude", "settings.json"), "w").write(data["settings"])
-if not os.path.exists(os.path.join(d, "CLAUDE.md")):
-    open(os.path.join(d, "CLAUDE.md"), "w").write(data["md"])
-print("SHELFB " + d)
-`;
-ipcMain.handle("bot-create", (_e, host, sid, opts) => botCreate(host, sid, opts));
-async function botCreate(host, sid, opts = {}) {
-  if (!isSessionId(sid)) return { error: "Bad ID." };
-  const settings = {};
-  if (BOT_SETTING_RE.test(opts.agent || "")) settings.agent = opts.agent;
-  if (BOT_SETTING_RE.test(opts.model || "")) settings.model = opts.model;
-  if (BOT_SETTING_RE.test(opts.mode || "")) settings.permissions = { defaultMode: opts.mode };
-  const json = JSON.stringify(settings, null, 2) + "\n";
-  // Its CLAUDE.md, loaded as its project instructions (never written over): its name, then every section of Edit
-  // instructions (the renderer's BOT_SECTIONS, so the names match), empty but for its job, for the bot to fill in.
-  const name = String(opts.name || "").trim().slice(0, 200), job = String(opts.job || "").trim().slice(0, 20000);
-  // Its folder: the name in letters, digits and dashes ("Build Watcher": build-watcher). Never one that is there already.
-  const slug = name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+/, "").slice(0, 60).replace(/-+$/, "");
-  if (!slug) return { error: "Use letters or digits in the name." };
-  const taken = { taken: true, error: `A bot's folder named ${slug} is already there.` };
-  const sections = Array.isArray(opts.sections) && opts.sections.every((n) => /^[\w ,.-]{1,40}$/.test(n)) ? opts.sections : ["Job"];
-  const md = `# ${name || "Bot"}\n` + sections.map((n) =>
-    `\n## ${n}\n` + (n === "Job" && job ? job + "\n" : n === "Limits" ? "### Never\n### Ask first\n" : "")).join("");
-  if (!host) {
-    const dir = path.join(HOME, ".cache", "shelf", "bots", slug);
-    try {
-      fs.mkdirSync(path.dirname(dir), { recursive: true });
-      try { fs.mkdirSync(dir); } catch (err) { if (err.code === "EEXIST") return taken; throw err; }
-      fs.mkdirSync(path.join(dir, ".claude"));
-      fs.writeFileSync(path.join(dir, ".claude", "settings.json"), json);
-      try { fs.writeFileSync(path.join(dir, "CLAUDE.md"), md, { flag: "wx" }); } catch (err) { if (err.code !== "EEXIST") throw err; }
-    } catch (err) { return { error: err.message }; }
-    return { dir };
-  }
-  // Both files through ssh's input (a job can be long, and never goes on a command line).
-  const r = await ssh(host, `python3 -c ${shq(BOT_FILES)} ${slug}`, JSON.stringify({ settings: json, md }));
-  if (/SHELFB-TAKEN/.test(r.out)) return taken;
-  const m = /SHELFB (\S.*)/.exec(r.out);
-  return m ? { dir: m[1].trim() } : { error: (r.err || r.out).trim().split("\n").pop() || "The host did not answer." };
-}
-
-// A bot's CLAUDE.md, to read and edit in Shelf (Edit instructions), here or on a host. Missing: "".
-ipcMain.handle("bot-md-get", async (_e, host, cwd) => {
-  if (!BOT_DIR_RE.test(cwd || "")) return { error: "Not a bot's folder." };
-  const file = path.join(cwd, "CLAUDE.md");
-  if (!host) { try { return { text: fs.readFileSync(file, "utf8") }; } catch (err) { return err.code === "ENOENT" ? { text: "" } : { error: err.message }; } }
-  const r = await ssh(host, `f=${shq(file)}; if [ -f "$f" ]; then cat "$f"; fi && printf '\\n<<SHELF-END>>'`);
-  const i = r.out.lastIndexOf("\n<<SHELF-END>>");
-  return r.code === 0 && i >= 0 ? { text: r.out.slice(0, i) } : { error: (r.err || r.out).trim().split("\n").pop() || "The host did not answer." };
-});
-ipcMain.handle("bot-md-set", async (_e, host, cwd, text) => {
-  if (!BOT_DIR_RE.test(cwd || "") || typeof text !== "string") return { error: "Not a bot's folder." };
-  const file = path.join(cwd, "CLAUDE.md");
-  if (!host) { try { fs.writeFileSync(file, text); return {}; } catch (err) { return { error: err.message }; } }
-  const r = await ssh(host, `cat > ${shq(file)}`, text);
-  return r.code === 0 ? {} : { error: (r.err || r.out).trim().split("\n").pop() || "The host did not answer." };
-});
-
 const QUICK_DIR = path.join(HOME, ".cache", "shelf", "quick"); // an older Shelf's chats: not listed
 // Delete a session for good: its conversation (in whichever project folder), Claude's other files for it (file
-// history, session environment, to-dos), its lines in Claude's prompt history (and pasted text only they used), and
-// for a bot its folder. One script, run here and on hosts: python3 - <config> <session> [<bot folder>].
+// history, session environment, to-dos), its lines in Claude's prompt history (and pasted text only they used). One script, run here and on hosts: python3 - <config> <session>.
 const DELETE_SESSION = `
 import glob, json, os, re, shutil, sys
 cfg, sid = os.path.expanduser(sys.argv[1]), sys.argv[2]
-chat = os.path.expanduser(sys.argv[3]) if len(sys.argv) > 3 else ""
 if not re.match(r"^[0-9a-f-]{36}$", sid):
     sys.exit(1)
 def rm(p):
@@ -2260,9 +2113,6 @@ def rm(p):
         os.remove(p)
 for p in glob.glob(os.path.join(cfg, "projects", "*", sid + ".jsonl")) + glob.glob(os.path.join(cfg, "projects", "*", sid)):
     rm(p)
-    d = os.path.dirname(p)
-    if chat and not os.listdir(d):
-        os.rmdir(d)  # its project folder, now empty
 for p in [os.path.join(cfg, "file-history", sid), os.path.join(cfg, "session-env", sid)] + glob.glob(os.path.join(cfg, "todos", sid + "*")):
     rm(p)
 hist = os.path.join(cfg, "history.jsonl")
@@ -2285,28 +2135,17 @@ try:
                 os.remove(p)
 except OSError:
     pass
-# A bot: its folder, and everything Claude keeps for that folder (its memory, and the conversations before a /clear).
-if chat and re.search(r"/\\.cache/shelf/bots/[a-z0-9][a-z0-9-]{0,59}$", chat):
-    for d in {chat, os.path.realpath(chat)}:
-        proj = os.path.join(cfg, "projects", re.sub(r"[^A-Za-z0-9-]", "-", d))
-        for f in glob.glob(os.path.join(proj, "*.jsonl")):
-            other = os.path.basename(f)[:-6]
-            for p in [os.path.join(cfg, "file-history", other), os.path.join(cfg, "session-env", other)] + glob.glob(os.path.join(cfg, "todos", other + "*")):
-                rm(p)
-        rm(proj)
-    rm(chat)
 `;
-async function deleteSession(host, sid, config, chatDir) {
+async function deleteSession(host, sid, config) {
   if (!isSessionId(sid)) return;
-  const dir = chatDir && BOT_DIR_RE.test(chatDir) ? chatDir : "";
-  if (host) return ssh(host, `python3 - ${shq(config)} ${sid}${dir ? " " + shq(dir) : ""}`, DELETE_SESSION);
-  try { execFileSync("python3", ["-", config, sid, ...(dir ? [dir] : [])], { input: DELETE_SESSION, stdio: ["pipe", "ignore", "ignore"], timeout: 15000 }); } catch {}
+  if (host) return ssh(host, `python3 - ${shq(config)} ${sid}`, DELETE_SESSION);
+  try { execFileSync("python3", ["-", config, sid], { input: DELETE_SESSION, stdio: ["pipe", "ignore", "ignore"], timeout: 15000 }); } catch {}
 }
-ipcMain.handle("delete-session", async (e, host, id, chatDir) => {
+ipcMain.handle("delete-session", async (e, host, id) => {
   const panel = panelOf(e), sid = String(id).split("::").pop();
   const config = host ? hostConfig(panel, host) : localConfig(panel);
   if (!config) return;
-  await deleteSession(host || "", sid, config, chatDir);
+  await deleteSession(host || "", sid, config);
   forgetSession(id);
   saveState();
 });
@@ -2373,7 +2212,7 @@ ipcMain.handle("rename", (_e, id, name) => {
   saveState();
 });
 // A name given in Shelf shows until Claude's own name (/rename, in Claude or sent by Shelf) changes after it; then
-// Claude's shows. Bots too (one that takes another bot's name is renamed back: see botNames in renderer.js).
+// Claude's shows.
 // state.nameCustom: Claude's name when Shelf's was given ("" none); unknown for names from before, so taken at
 // their first listing.
 const claudeNames = new Map(); // session -> Claude's name, from the latest listing
@@ -4240,7 +4079,7 @@ function phoneConn(ws) {
     const listed = new Set(sessions.map((s) => s.id));
     for (const [id, x] of phoneMade) if (listed.has(id) || Date.now() - x.at > 86400000) phoneMade.delete(id);
     const made = [...phoneMade].filter(([id, x]) => x.row.panel === p.id && (x.row.host || "") === host && live[id]).map(([id, x]) => ({
-      id, title: x.row.title, cwd: x.row.cwd, mtime: x.at, bot: BOT_DIR_RE.test(x.row.cwd || ""),
+      id, title: x.row.title, cwd: x.row.cwd, mtime: x.at,
       status: STATUS[live[id].status] || (live[id].status ? "working" : "idle"), bg: false, lastReply: 0, pinned: false, pinOrder: -1, keep: !!state.keepAlive[id] }));
     const out = sessions.filter((s) => !s.archived).map((s) => {
       const l = live[s.id];
@@ -4265,7 +4104,7 @@ function phoneConn(ws) {
         if (status === "idle" && work) status = "background";
         bg = status === "done" && work;
       }
-      return { id: s.id, title: s.title, cwd: s.cwd, mtime: s.mtime, bot: !!s.bot || BOT_DIR_RE.test(s.cwd || ""), status, bg, lastReply: l?.lastReply || 0,
+      return { id: s.id, title: s.title, cwd: s.cwd, mtime: s.mtime, status, bg, lastReply: l?.lastReply || 0,
         pinned: !!s.pinned, pinOrder: s.pinned ? s.pinOrder : -1, keep: !!state.keepAlive[s.id] };
     }).concat(made).sort((a, b) => (b.pinned - a.pinned) || (!!b.status - !!a.status) || b.mtime - a.mtime).slice(0, 150); // pinned and running ones first, then the newest
     c.left = null;
@@ -4273,7 +4112,7 @@ function phoneConn(ws) {
     if (c.viewing && !rows.has(c.viewing) && c.rows.has(c.viewing)) rows.set(c.viewing, c.rows.get(c.viewing)); // (a new one: listed after its first message)
     c.rows = rows;
     c.listed = { panel: p.id, host }; // (the list the page shows: read again for a conversation, see talk)
-    reply({ termFont: termFont(), sessions: out.map(({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, bot }) => ({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, bot })) });
+    reply({ termFont: termFont(), sessions: out.map(({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep }) => ({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep })) });
   };
   // Open a session of the last list (its folder comes from that list, not from the phone).
   const open = async (m) => {
@@ -4467,7 +4306,7 @@ function phoneConn(ws) {
       if (m.op === "delete") { // (as Delete in the Mac's sidebar: its conversation removed for good)
         const p = panelById(row.panel), config = host ? hostConfig(p, host) : localConfig(p);
         if (!config) return { error: "This workspace has no Claude folder here." };
-        await deleteSession(host || "", sid, config, row.bot ? row.cwd : "");
+        await deleteSession(host || "", sid, config);
         forgetSession(id);
         c.rows.delete(id);
       }
@@ -4491,8 +4330,8 @@ function phoneConn(ws) {
     const r = await claudeOnce({ panel: panelById(row.panel) }, row.cwd, row.host || "", `--resume ${shq(sid)} ${shq("/rename " + name)}`);
     if (r.code === 0 && /renamed/i.test(r.out)) { delete state.names[row.id]; delete state.nameCustom[row.id]; saveState(); }
   };
-  // ＋ New on the phone: a session in a folder of the list, or a bot (its name and job), on the machine the
-  // list shows; started as in a window (see startNew and the bot form in renderer.js), and kept running
+  // ＋ New on the phone: a session in a folder of the list, on the machine the
+  // list shows; started as in a window (see startNew in renderer.js), and kept running
   // where tmux is (as one the phone opens). { t: "new", id, title } goes back first, then its terminal.
   const create = async (m) => {
     const making = c.making = {}; // (a session opened, the page's ← or another ＋ New meanwhile, see stop: this one is dropped)
@@ -4500,17 +4339,8 @@ function phoneConn(ws) {
     const host = typeof m.host === "string" ? m.host : "";
     if (host && !hostsOf(p).includes(host)) return say({ t: "new", error: "This host is not in the workspace." });
     const sid = crypto.randomUUID(), id = host ? `${host}::${sid}` : sid, args = ["--session-id", sid];
-    let cwd, title;
-    if (m.kind === "bot") {
-      const made = await botCreate(host, sid, { name: m.name, job: m.job });
-      if (made.error) return say({ t: "new", error: made.error });
-      cwd = made.dir;
-      title = String(m.name || "").trim() || "New bot";
-    } else {
-      cwd = String(m.cwd || "");
-      if (![...c.rows.values()].some((r) => r.cwd === cwd && r.host === host)) return say({ t: "new", error: "Pick a folder of the list." });
-      title = "New session";
-    }
+    const cwd = String(m.cwd || ""), title = "New session";
+    if (![...c.rows.values()].some((r) => r.cwd === cwd && r.host === host)) return say({ t: "new", error: "Pick a folder of the list." });
     if (c.closed || c.making !== making) return; // (the page went away, or shows another session now: nobody would see it)
     stop();
     const owner = { id: "phone-" + c.n, panel: p.id, isDestroyed: () => c.closed || c.owner !== owner,
@@ -5260,7 +5090,6 @@ const template = () => [
     label: "File",
     submenu: [
       { label: "New Session", accelerator: "CmdOrCtrl+N", click: menuSend("new") },
-      { label: "New Bot", accelerator: "CmdOrCtrl+Alt+B", click: menuSend("bot") },
       { type: "separator" },
       // Always another window, also of a workspace open already (each window: its own sessions on screen).
       { label: "New Window", submenu: state.panels.map((p) => ({ label: p.name || "Default", click: () => createWindow(p.id, true) })) },
@@ -5286,9 +5115,6 @@ const template = () => [
   {
     label: "View",
     submenu: [
-      { label: "Show Sessions", accelerator: "CmdOrCtrl+1", click: menuSend("view-code") },
-      { label: "Show Bots", accelerator: "CmdOrCtrl+2", click: menuSend("view-bot") },
-      { type: "separator" },
       { label: "Show or Hide Sidebar", accelerator: "CmdOrCtrl+\\", click: menuSend("sidebar") },
       { label: "Show or Hide Changes", accelerator: "CmdOrCtrl+Shift+D", click: menuSend("changes") },
       { label: "Terminal", accelerator: "CmdOrCtrl+T", click: menuSend("shell") },
