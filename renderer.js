@@ -5752,6 +5752,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.481.0", items: [
+    "Phone: menus are small and open right beside what you touched, as on the Mac.",
+    "Phone: the top bar is flat: no grey bar, lines or boxes.",
+  ] },
   { v: "1.480.0", items: [
     "Phone: pages slide, menus come up from the bottom, and the list's rows glide to their new place. Nothing moves with the phone's Reduce Motion on.",
     "Phone: the bottom of the list looks as on the Mac: no lines or boxes, and an icon for this Mac or a host, with its connection lights.",
@@ -5833,9 +5837,6 @@ const WHATS_NEW = [
     "Chat: a background task that ends (a shell, an agent) shows its summary, with ✓ done, ✗ failed or ■ stopped.",
     "Chat: a check-back Claude sets (/loop) shows when and why (\"Will check back in 20 min (at 2:35 PM)\"), then \"Woke up\" when it comes.",
     "Fixed: with a newer Claude Code (its /btw box says \"esc to close\" in lowercase), the Cockpit's summary question stayed open in the session, was asked again, and blocked your next message (\"Not sent\"). Its box is now read and closed again, and a message from the chat closes it first.",
-  ] },
-  { v: "1.461.0", items: [
-    "Chat view (Mac and phone): /cost, /status, /stats, /usage and /config show their panel as a card, with its tabs (click one to switch), its text and Close. Before, nothing showed in the chat: Claude Code writes none of it to the conversation.",
   ] },
 ];
 const verNum = (v) => v.split(".").reduce((n, x) => n * 1000 + (+x || 0), 0);

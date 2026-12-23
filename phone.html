@@ -30,18 +30,18 @@
   @media (display-mode: standalone) { body { padding-top: calc(env(safe-area-inset-top) * 1.2); } }
   .hidden { display: none !important; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); min-height: 48px; }
+  header { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 10px; min-height: 48px; } /* (flat, as the Mac's: no bar, lines or boxes) */
   header b { font-size: 17px; }
   header .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button, select { font: inherit; color: var(--fg); background: var(--key); border: 1px solid var(--line); border-radius: 8px; touch-action: manipulation; }
-  header button { min-width: 40px; height: 34px; padding: 0 10px; }
+  header button { min-width: 40px; height: 40px; padding: 0 10px; background: none; border: 0; border-radius: 10px; }
+  header button svg { color: #9a9a9a; }
+  header button:active { background: #262626; }
   select { height: 34px; padding: 0 8px; max-width: 42vw; }
   #note { flex: none; padding: 8px 12px; background: #3a2a12; color: #f0c674; font-size: 13px; display: flex; align-items: center; gap: 10px; }
   #note span { flex: 1; }
   #note button { height: 30px; padding: 0 10px; }
   /* The list: as Shelf's sidebar (Active, Pinned, Projects), with rows tall enough for a finger. */
-  #list header { background: #212121; border-bottom: 0; padding: 6px 8px 6px 16px; }
-  .newbtn { font-weight: 600; }
   .rows { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 10px 12px; }
   #rows { position: relative; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px 12px; }
   .group { padding: 16px 10px 6px; color: #808080; font-size: 13px; }
@@ -65,7 +65,8 @@
   #upd { display: flex; align-items: center; justify-content: center; color: #6fb3ff; }
   .mic { display: flex; align-items: center; justify-content: center; }
   .mic.wait { color: #f0c674; }
-  .mic.on { color: #fff; background: #c0503f; border-color: #c0503f; }
+  .mic.on { color: #fff; background: #c0503f; }
+  header .mic.on svg, header .mic.wait svg, header #upd svg { color: inherit; }
   .mic.on.speak { animation: micspeak 1.1s ease-in-out infinite; } /* the voice speaks */
   /* Working (the voice thinks, or waits for Claude's answer): the bars of the wave rise and fall slowly, one after another. */
   .mic svg path { transform-box: fill-box; transform-origin: center; }
@@ -101,9 +102,12 @@
   .conn-ico.on .lt { fill: var(--bg-work); }
   .conn-ico.off .lt { fill: #e05252; }
   #sheet .conn-ico { color: #9a9a9a; }
-  #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
-  #sheet-box { width: 100%; max-height: 70%; overflow-y: auto; background: #1d1d1d; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
-    padding: 8px 10px calc(12px + env(safe-area-inset-bottom)); }
+  /* A menu: small, beside what opened it (see menuOpen); a touch elsewhere closes it. */
+  #sheet, #msheet { position: fixed; inset: 0; z-index: 10; }
+  #sheet-box, #msheet-box { position: absolute; width: max-content; min-width: 200px; max-width: calc(100% - 20px); overflow-y: auto; overscroll-behavior: contain;
+    background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 14px; padding: 5px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+  #sheet .row, #msheet .row { min-height: 42px; border-radius: 9px; }
+  #sheet .row:active, #msheet .row:active { background: #3a3a3a; }
   #sheet .row .check { color: #4f8ff7; font-size: 16px; }
   #sheet .row.danger { color: #f0a0a0; }
   .row { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; } /* (press and hold: the menu, not iOS's) */
@@ -129,7 +133,7 @@
   #keys button { flex: 1 0 auto; min-width: 56px; height: 44px; padding: 0 12px; font-size: 15px; font-weight: 500; background: #2a2a2a; border: 0; border-radius: 10px; color: #ececec; }
   #keys button:active { background: #3a3a3a; }
   /* A terminal (the top bar's >_): no chat, and the keys of a shell (Tab, not Claude's ⇧Tab). */
-  #session.shellmode #tochat, #session.shellmode .vsep, #session.shellmode #mic-session, #session.shellmode #meta { display: none !important; }
+  #session.shellmode #tochat, #session.shellmode #mic-session, #session.shellmode #meta { display: none !important; }
   #session:not(.shellmode) #term-end { display: none; }
   #session:not(.shellmode) #keys .shellkey, #session.shellmode #keys .claudekey { display: none; }
   #session.shellmode #keys button { min-width: 46px; padding: 0 8px; } /* (Esc to Paste fit a phone's width) */
@@ -161,7 +165,7 @@
   /* One icon size in the top bars; more space between turns. */
   header button svg { width: 18px; height: 18px; display: block; }
   header button:has(> svg:only-child) { display: flex; align-items: center; justify-content: center; }
-  .newbtn { display: flex; align-items: center; gap: 6px; }
+  .newbtn { display: flex; align-items: center; gap: 10px; font-size: 16px; color: #ececec; } /* (in line with the rows under it) */
   .msg.me:not(:first-child) { margin-top: 12px; }
   #chat { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 14px;
     font-size: var(--chat-font, 16px); line-height: 1.45; color: #cccccc; } /* (the Mac's Settings > Font size + 3; #cccccc: the text color of Settings > Colors, as in the terminal) */
@@ -219,20 +223,17 @@
   .msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the screen's width) */ font: 12.5px/1.45 Menlo, "SF Mono", monospace; }
   .msg code { font: 13.5px Menlo, "SF Mono", monospace; color: var(--rose-hi); background: #242424; border-radius: 4px; padding: 1px 4px; }
   /* The model and effort, in the top bar (chat only); touched: a sheet to change them. */
-  #meta { height: 30px; min-width: 36px; padding: 0 8px; border-radius: 15px; font-size: 18px; color: var(--dim); background: none; white-space: nowrap; }
+  #meta { font-size: 18px; color: var(--dim); background: none; white-space: nowrap; }
   #session:not(.chatmode) #meta { display: none; }
   /* A line between what is of this session (left) and Talk, which is of the app. */
-  .vsep { flex: none; width: 1px; height: 20px; background: var(--line); }
-  header:has(#mic-session.hidden) .vsep { display: none; }
-  #msheet { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
-  #msheet-box { width: 100%; max-height: 75%; overflow-y: auto; background: #1d1d1d; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 8px 10px calc(12px + env(safe-area-inset-bottom)); }
   #msheet .row .check { color: #4f8ff7; font-size: 16px; }
   #msheet .row.guess .check { color: var(--dim); }
   #msheet .row .def { font-size: 12px; color: var(--dim); }
   #msheet .group { text-transform: uppercase; font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--sand-hi, #c8a46a); }
-  #msheet .group ~ .group { margin-top: 8px; border-top: 1px solid var(--line); }
-  #msheet .note { border-top: 1px solid var(--line); margin-top: 8px; padding: 10px 10px 0; font-size: 12px; color: var(--dim); }
-  #msheet .note.ctx { border-top: 0; margin-top: 0; padding: 4px 10px 2px; font-size: 13px; }
+  #msheet .group { padding-top: 10px; }
+  #msheet .group ~ .group { margin-top: 6px; border-top: 1px solid #3a3a3a; }
+  #msheet .note { border-top: 1px solid #3a3a3a; margin-top: 6px; padding: 10px 10px 6px; font-size: 12px; color: var(--dim); }
+  #msheet .note.ctx { border-top: 0; margin-top: 0; padding: 8px 10px 2px; font-size: 13px; }
   #goal { display: flex; gap: 8px; align-items: baseline; font-size: 14px; color: color-mix(in srgb, var(--done) 75%, #dcdcdc); }
   #goal .ev-mark { color: var(--done); }
   /* Working, and Claude's current step; touched: the steps of this turn above it. */
@@ -303,7 +304,7 @@
   <div id="usage-rows" class="rows"></div>
 </div>
 <div id="session" class="view hidden">
-  <header><button id="back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><button id="term-end" aria-label="End the terminal"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button><button id="tochat" type="button">Chat</button><span class="vsep"></span><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button></header>
+  <header><button id="back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><button id="term-end" aria-label="End the terminal"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button><button id="tochat" type="button">Chat</button><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button></header>
   <div id="term"></div>
   <div id="chat"></div>
   <button type="button" id="down" class="hidden" aria-label="To the end">↓</button>
@@ -453,7 +454,24 @@ function enter(n) {
   n.classList.remove("hidden");
   return was;
 }
-// A sheet from the bottom: it slides up over a dimmed page, and down again.
+// A menu, right beside what opened it: above it in the lower half of the screen, else under it; its near corner stays
+// put as it grows. at: an element, or where the finger is ({ x, y }).
+const SMALL = { opacity: 0, transform: "scale(.9)" }, WHOLE = { opacity: 1, transform: "none" };
+function menuOpen(s, at) {
+  if (!enter(s)) return;
+  const box = s.firstElementChild, page = s.getBoundingClientRect(), GAP = 6, EDGE = 10;
+  const r = at.getBoundingClientRect ? at.getBoundingClientRect() : { left: at.x, right: at.x, top: at.y - 12, bottom: at.y + 12 };
+  const high = Math.min(page.height, vv ? vv.height : page.height), up = r.top + r.bottom > high, right = r.left + r.right > page.width;
+  box.style.maxHeight = (up ? r.top - GAP - 50 : high - r.bottom - GAP - EDGE) + "px"; // (50: clear of the status bar)
+  const w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = Math.max(EDGE, Math.min(right ? r.right - w : r.left, page.width - w - EDGE)) + "px";
+  box.style.top = (up ? r.top - GAP - h : r.bottom + GAP) + "px";
+  box.style.transformOrigin = (up ? "bottom " : "top ") + (right ? "right" : "left");
+  box.scrollTop = 0;
+  move(box, [SMALL, WHOLE], 180);
+}
+const menuClose = (s) => leave(s, () => [move(s.firstElementChild, [WHOLE, SMALL], 130, OUT)]);
+// A sheet from the bottom (a box to paste into): it slides up over a dimmed page, and down again.
 function sheetOpen(s) {
   if (!enter(s)) return;
   move(s, [{ opacity: 0 }, { opacity: 1 }], 200);
@@ -566,18 +584,18 @@ function connLight() {
   if (i) i.className = "conn-ico " + l;
 }
 // The menu for a list (the workspaces, the machines): a row each, ✓ on the chosen one; choosing one acts as the list.
-function pickFrom(list) {
+function pickFrom(list, btn) {
   $("sheet-box").replaceChildren(...[...list.options].map((o) => {
     const row = el("div", "row");
     row.append(pickIcon(list, o.value), el("span", "name", o.textContent), el("span", "check", o.value === list.value ? "✓" : ""));
-    row.onclick = () => { sheetClose($("sheet")); if (o.value !== list.value) { list.value = o.value; list.onchange(); } };
+    row.onclick = () => { menuClose($("sheet")); if (o.value !== list.value) { list.value = o.value; list.onchange(); } };
     return row;
   }));
-  sheetOpen($("sheet"));
+  menuOpen($("sheet"), btn);
 }
-$("sheet").onclick = (e) => { if (e.target === $("sheet")) sheetClose($("sheet")); };
-$("panel-btn").onclick = () => pickFrom($("panel"));
-$("conn-btn").onclick = () => pickFrom($("conn"));
+$("sheet").onclick = (e) => { if (e.target === $("sheet")) menuClose($("sheet")); };
+$("panel-btn").onclick = () => pickFrom($("panel"), $("panel-btn"));
+$("conn-btn").onclick = () => pickFrom($("conn"), $("conn-btn"));
 function showPicked() {
   for (const [list, btn] of [[$("panel"), $("panel-btn")], [$("conn"), $("conn-btn")]])
     btn.replaceChildren(pickIcon(list, list.value), el("span", "nm", list.options[list.selectedIndex]?.textContent || ""));
@@ -699,29 +717,29 @@ function sessionRow(r, cls) {
   // Press and hold: its menu.
   let timer = null;
   const cancel = () => clearTimeout(timer);
-  row.addEventListener("touchstart", () => { held = false; timer = setTimeout(() => { held = true; sessionMenu(r); }, 500); }, { passive: true });
+  row.addEventListener("touchstart", (e) => { const at = { x: e.touches[0].clientX, y: e.touches[0].clientY }; held = false; timer = setTimeout(() => { held = true; sessionMenu(r, at); }, 500); }, { passive: true });
   row.addEventListener("touchmove", cancel, { passive: true });
   row.addEventListener("touchend", cancel);
-  row.addEventListener("contextmenu", (e) => { e.preventDefault(); cancel(); sessionMenu(r); });
+  row.addEventListener("contextmenu", (e) => { e.preventDefault(); cancel(); sessionMenu(r, { x: e.clientX, y: e.clientY }); });
   return row;
 }
 // A session's menu (press and hold it in the list): as in the Mac's sidebar, the items that fit a phone.
 let held = false;
-function sessionMenu(r) {
+function sessionMenu(r, at) { // at: where the finger is
   const item = (label, run, danger) => {
     const row = el("div", "row" + (danger ? " danger" : ""));
     row.append(el("span", "name", label));
-    row.onclick = () => { sheetClose($("sheet")); run(); };
+    row.onclick = () => { menuClose($("sheet")); run(); };
     return row;
   };
   const doIt = (o) => send({ t: "do", id: r.id, ...o });
-  $("sheet-box").replaceChildren(el("div", "group", r.title || "(no name)"),
+  $("sheet-box").replaceChildren(
     item((r.keep ? "✓ " : "") + "Keep running", () => doIt({ op: "keep", on: !r.keep })),
     item(r.pinned ? "Unpin" : "Pin", () => doIt({ op: "pin" })),
     item("Rename", () => { const name = prompt("Name", r.title || ""); if (name !== null) doIt({ op: "rename", name }); }),
     ...(r.status ? [item("Stop session", () => { if (confirm(`Stop "${r.title}"?`)) doIt({ op: "stop" }); }, true)] : []),
     item("Delete…", () => { if (confirm(`Delete "${r.title}"?\n\nIts conversation is removed for good.`)) doIt({ op: "delete" }); }, true));
-  sheetOpen($("sheet"));
+  menuOpen($("sheet"), at);
 }
 const groupHead = (name) => { const g = el("div", "group", name); g.dataset.k = "g:" + name; return g; };
 // The list drawn again: a row that moves glides to its new place, a new one fades in, one gone fades out. Another
@@ -1530,11 +1548,11 @@ $("meta").onclick = (e) => {
     const name = el("span", "name", label);
     if (on && guess) name.append(el("span", "def", " default"));
     r.append(name, el("span", "check", on ? "✓" : ""));
-    r.onclick = () => { sheetClose($("msheet")); sayRobust(cmd); };
+    r.onclick = () => { menuClose($("msheet")); sayRobust(cmd); };
     return r;
   };
   const other = (name) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", "✓")); return r; }; // (not in the list: to see, not to choose)
-  const mrow = (m) => { const r = el("div", "row"); r.append(el("span", "name", m), el("span", "check", curMode === m ? "✓" : "")); r.onclick = () => { sheetClose($("msheet")); setMode(m); }; return r; };
+  const mrow = (m) => { const r = el("div", "row"); r.append(el("span", "name", m), el("span", "check", curMode === m ? "✓" : "")); r.onclick = () => { menuClose($("msheet")); setMode(m); }; return r; };
   // How full its context is, as Claude's status line says (sessions Shelf started).
   const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
   const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
@@ -1542,9 +1560,9 @@ $("meta").onclick = (e) => {
     ...MODELS.map((f) => row(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
     el("div", "note", "Model and effort: for this session only."));
-  sheetOpen($("msheet"));
+  menuOpen($("msheet"), $("meta"));
 };
-$("msheet").onclick = (e) => { if (e.target === $("msheet")) sheetClose($("msheet")); };
+$("msheet").onclick = (e) => { if (e.target === $("msheet")) menuClose($("msheet")); };
 // The queued messages back into the box to change them: ↑ in Claude's prompt takes them all out of its queue (into
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function editQueue(texts) {
@@ -2273,14 +2291,14 @@ $("prefs").onclick = async () => {
   const item = (label, run) => {
     const row = el("div", "row");
     row.append(el("span", "name", label));
-    row.onclick = () => { sheetClose($("sheet")); run(); };
+    row.onclick = () => { menuClose($("sheet")); run(); };
     return row;
   };
   const off = (label) => { const row = el("div", "row off"); row.append(el("span", "name", label)); return row; };
-  $("sheet-box").replaceChildren(el("div", "group", "Settings"),
+  $("sheet-box").replaceChildren(
     pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"),
     item("Usage", usageOpen));
-  sheetOpen($("sheet"));
+  menuOpen($("sheet"), $("prefs"));
 };
 
 // Settings > Usage: Claude's plan limits of each workspace's account (as /usage shows them), from the newest status
