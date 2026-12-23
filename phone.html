@@ -17,7 +17,7 @@
   /* The phone page of Shelf (Settings > Phone access; served by main.js): the session list, and one session's
      terminal with a key bar. */
   :root { color-scheme: dark; --bg: #151515; --fg: #cccccc; --dim: #8a8a8a; --line: #2b2b2b; --key: #242424;
-    /* Shelf's theme colors (as style.css on the Mac): only for accents; the greys follow Settings > Colors. */
+    /* Shelf's theme colors (as style.css on the Mac): only for accents; the greys are Graphite's, see applyColors. */
     --peach: #bc9474; --sand: #a49c84; --slate: #4c5c6c; --sand-hi: #c4b896; --rose-hi: #b07a78; --slate-hi: #7f8fa0;
     --sage-hi: #a3a68e; --bg-work: #74b49b; --done: #6f9fd8; --link-ok: #5b9cf5; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -43,9 +43,11 @@
   #list header { background: #212121; border-bottom: 0; padding: 6px 8px 6px 16px; }
   .newbtn { font-weight: 600; }
   .rows { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 10px 12px; }
-  #rows { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px 12px; }
+  #rows { position: relative; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px 12px; }
   .group { padding: 16px 10px 6px; color: #808080; font-size: 13px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 10px; cursor: pointer; font-size: 16px; color: #ececec; }
+  .row, button { transition: background-color .2s, color .2s; }
+  .row:active, button:active { transition: none; } /* (at once under the finger; it fades after) */
   .row:active { background: #2e2e2e; }
   .row.folder { color: #a8a8a8; }
   .row.sub { padding-left: 38px; color: #cfcfcf; }
@@ -55,7 +57,7 @@
   .row .plus { flex: none; width: 36px; height: 32px; padding: 0; border: 0; background: none; color: #8a8a8a; font-size: 13px; }
   .row .plus:active { background: #333; }
   /* Search: under the header, while it is open. */
-  #searchbar { flex: none; display: flex; gap: 8px; padding: 8px 10px 4px 16px; }
+  #searchbar { overflow: hidden; flex: none; display: flex; gap: 8px; padding: 8px 10px 4px 16px; }
   #q { flex: 1; min-width: 0; height: 38px; font: 16px -apple-system, system-ui, sans-serif; color: var(--fg); background: #0f0f0f; border: 1px solid #333; border-radius: 10px; padding: 0 12px; outline: none; }
   #q-x { width: 40px; height: 38px; }
   #search-btn { display: flex; align-items: center; justify-content: center; }
@@ -84,14 +86,21 @@
   .dot.done.bg::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 5px; height: 5px; border-radius: 50%; background: #a8a8ae; box-shadow: 0 0 0 1.5px #151515; }
   .dot.input { background: #e3a03a; }
   @keyframes pulse { 50% { opacity: 0.45; } }
-  #machine { flex: none; display: flex; gap: 8px; padding: 10px 18px max(10px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ border-top: 1px solid var(--line); }
-  #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; background: #1f1f1f; border-color: #262626; color: #bdbdbd; border-radius: 10px; }
+  /* As the bottom of the Mac's sidebar: flat, no lines or boxes; an icon and a name. */
+  #machine { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px max(6px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ }
+  #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; margin-left: auto; background: none; border: 0; color: #9a9a9a; border-radius: 10px; }
   #sheet .row.off { color: var(--dim); }
   /* The workspace and the machine: Shelf's own menu (a sheet from the bottom), not iOS's pop-up for a drop-down. */
-  .pickbtn { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: #1f1f1f; border-color: #262626; color: #bdbdbd; font-size: 15px; border-radius: 10px;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .pickbtn span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .pickbtn::after { content: "⌃"; transform: rotate(180deg) translateY(-2px); color: #666; font-size: 13px; }
+  .pickbtn { flex: 0 1 auto; min-width: 0; height: 44px; padding: 0 10px; background: none; border: 0; color: #bdbdbd; font-size: 15px; border-radius: 10px;
+    display: flex; align-items: center; gap: 8px; }
+  .pickbtn:active, #prefs:active { background: #262626; }
+  .pickbtn .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .conn-ico { flex: none; display: flex; }
+  .conn-ico svg { width: 18px; height: 18px; display: block; }
+  .conn-ico .lt { fill: #666; } /* a host's lights: green connected, red not, grey while it connects (as on the Mac) */
+  .conn-ico.on .lt { fill: var(--bg-work); }
+  .conn-ico.off .lt { fill: #e05252; }
+  #sheet .conn-ico { color: #9a9a9a; }
   #sheet { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
   #sheet-box { width: 100%; max-height: 70%; overflow-y: auto; background: #1d1d1d; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
     padding: 8px 10px calc(12px + env(safe-area-inset-bottom)); }
@@ -119,7 +128,11 @@
   body.kb #keys { padding-bottom: 8px; }
   #keys button { flex: 1 0 auto; min-width: 56px; height: 44px; padding: 0 12px; font-size: 15px; font-weight: 500; background: #2a2a2a; border: 0; border-radius: 10px; color: #ececec; }
   #keys button:active { background: #3a3a3a; }
-  /* A terminal (the top bar.s ▭): no chat, and the keys of a shell (Tab, not Claude's ⇧Tab). */
+  /* A terminal (the top bar's >_): no chat, and the keys of a shell (Tab, not Claude's ⇧Tab). */
+  #session.shellmode #tochat, #session.shellmode .vsep, #session.shellmode #mic-session, #session.shellmode #meta { display: none !important; }
+  #session:not(.shellmode) #term-end { display: none; }
+  #session:not(.shellmode) #keys .shellkey, #session.shellmode #keys .claudekey { display: none; }
+  #session.shellmode #keys button { min-width: 46px; padding: 0 8px; } /* (Esc to Paste fit a phone's width) */
   #keys .pastekey { display: flex; align-items: center; justify-content: center; }
   /* Paste, when the page cannot read the clipboard: a box to paste into, sent as one paste. */
   #pastebox { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
@@ -137,7 +150,7 @@
   #session { position: relative; }
   /* Swiped from the left edge (see the edge swipe): the list behind, the session over it with a shadow. */
   #list.peek { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; pointer-events: none; }
-  #session.swiping { z-index: 1; background: var(--bg); box-shadow: -8px 0 24px rgba(0,0,0,.35); }
+  .view.over, #session.swiping { z-index: 1; background: var(--bg); box-shadow: -8px 0 24px rgba(0,0,0,.35); }
   #session.chatmode #term { position: absolute; left: 0; right: 0; top: 60px; bottom: 0; visibility: hidden; pointer-events: none; }
   #session.chatmode #keys, #session.chatmode #smaller, #session.chatmode #bigger { display: none; }
   #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar, #session:not(.chatmode) #down { display: none; }
@@ -275,7 +288,7 @@
 <body>
 <div id="note" class="hidden"><span id="note-text"></span><button id="reload" class="hidden">Reload</button></div>
 <div id="list" class="view">
-  <header><button id="new" class="newbtn"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New</button><span class="grow"></span><button id="mic-list" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button><button id="upd" class="hidden" aria-label="Update"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4"/></svg></button><button id="search-btn" aria-label="Search"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg></button></header>
+  <header><button id="new" class="newbtn"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>New</button><span class="grow"></span><button id="mic-list" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button><button id="upd" class="hidden" aria-label="Update"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7.5 8 3.5l4 4"/></svg></button><button id="search-btn" aria-label="Search"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.5 3.5"/></svg></button><button id="termbtn" aria-label="Terminal"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M4.5 6.5 6.5 8l-2 1.5M8 10h3.5"/></svg></button></header>
   <div id="searchbar" class="hidden"><input id="q" type="text" enterkeyhint="search" placeholder="Search names and conversations" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="q-x" aria-label="Close search">✕</button></div>
   <div id="rows"><div class="empty">Loading…</div></div>
   <div id="machine"><select id="panel" hidden aria-label="Workspace"></select><select id="conn" hidden aria-label="Machine"></select><button id="panel-btn" class="pickbtn hidden" aria-label="Workspace"></button><button id="conn-btn" class="pickbtn" aria-label="Machine"></button><button id="prefs" aria-label="Settings"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M13.16 6.40 L14.90 6.82 L14.90 9.18 L13.16 9.60 L12.78 10.52 L13.72 12.04 L12.04 13.72 L10.52 12.78 L9.60 13.16 L9.18 14.90 L6.82 14.90 L6.40 13.16 L5.48 12.78 L3.96 13.72 L2.28 12.04 L3.22 10.52 L2.84 9.60 L1.10 9.18 L1.10 6.82 L2.84 6.40 L3.22 5.48 L2.28 3.96 L3.96 2.28 L5.48 3.22 L6.40 2.84 L6.82 1.10 L9.18 1.10 L9.60 2.84 L10.52 3.22 L12.04 2.28 L13.72 3.96 L12.78 5.48 Z"/><circle cx="8" cy="8" r="2.2"/></svg></button></div>
@@ -290,7 +303,7 @@
   <div id="usage-rows" class="rows"></div>
 </div>
 <div id="session" class="view hidden">
-  <header><button id="back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><button id="tochat" type="button">Chat</button><span class="vsep"></span><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button></header>
+  <header><button id="back" aria-label="Back"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg></button><span id="title" class="grow"></span><button id="smaller" aria-label="Smaller text">A−</button><button id="bigger" aria-label="Larger text">A+</button><button id="meta" class="hidden" aria-label="Mode, model and effort: touch to change"></button><button id="term-end" aria-label="End the terminal"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button><button id="tochat" type="button">Chat</button><span class="vsep"></span><button id="mic-session" class="mic hidden" aria-label="Talk"><svg viewBox="0 0 16 16" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6.5v3"/><path d="M5 4v8"/><path d="M8 2v12"/><path d="M11 4.5v7"/><path d="M14 6.5v3"/></svg></button></header>
   <div id="term"></div>
   <div id="chat"></div>
   <button type="button" id="down" class="hidden" aria-label="To the end">↓</button>
@@ -334,11 +347,11 @@ let font = Math.min(26, Math.max(8, Number(saved("font")) || 13));
 const sel = { panel: saved("panel") || "", host: saved("host") || "" };
 const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
-// Colors: the Mac's (Settings > Colors), as its windows mix them (see preload.js): the page is drawn in greys between
-// #151515 (the background) and #cccccc (the text); a grey of level v becomes the same mix of the chosen colors, colored
-// accents stay. Sent when the page connects and when they change; kept on the phone for the next time it opens.
+// Colors: always the Graphite theme, whatever Settings > Colors has on the Mac. The page is written in greys between
+// #151515 (the background) and #cccccc (the text); a grey of level v becomes the same mix of Graphite's two, as the
+// Mac's windows mix theirs (see preload.js); colored accents stay.
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-let pal = (() => { try { const p = JSON.parse(saved("colors")); if (/^#[0-9a-f]{6}$/i.test(p.bg) && /^#[0-9a-f]{6}$/i.test(p.fg)) return p; } catch {} return { bg: "#151515", fg: "#cccccc" }; })();
+const pal = { bg: "#181818", fg: "#dddddd" };
 function mapGrey(v) {
   const b = hexRgb(pal.bg), f = hexRgb(pal.fg), t = (v - 21) / 183;
   return "#" + b.map((x, i) => Math.max(0, Math.min(255, Math.round(x + (f[i] - x) * t))).toString(16).padStart(2, "0")).join("");
@@ -372,12 +385,6 @@ function applyColors() {
   document.querySelector('meta[name="theme-color"]').content = mapColors("#151515");
   if (term) term.options.theme = termTheme();
 }
-function setColors(c) {
-  if (!/^#[0-9a-f]{6}$/i.test(c.bg) || !/^#[0-9a-f]{6}$/i.test(c.fg) || (c.bg === pal.bg && c.fg === pal.fg)) return;
-  pal = { bg: c.bg.toLowerCase(), fg: c.fg.toLowerCase() };
-  saved("colors", JSON.stringify(pal));
-  applyColors();
-}
 applyColors();
 
 // The page is as tall as the screen above the keyboard, so the terminal and the keys stay in view.
@@ -409,8 +416,65 @@ function fitTerm() { if (term && !$("session").classList.contains("hidden")) try
 if (vv) { vv.addEventListener("resize", fitPage); vv.addEventListener("scroll", () => window.scrollTo(0, 0)); }
 window.addEventListener("resize", fitPage);
 
+// ---------- motion ----------
+// What opens, closes or moves does so smoothly; nothing moves with the phone's Reduce Motion on. The page's state
+// ("hidden") changes at once, as if there were no motion: only what is seen follows. (Not a CSS transition on
+// "hidden": display cannot be one.)
+const still = matchMedia("(prefers-reduced-motion: reduce)"), EASE = "cubic-bezier(.2, .8, .2, 1)";
+const move = (n, frames, ms = 220, more) => (still.matches || !n.animate ? null : n.animate(frames, { duration: ms, easing: EASE, ...more }));
+const leaving = new Map(); // element -> what ends its leaving now
+// Hidden now, but seen until run()'s animations end; css: its place meanwhile.
+function leave(n, run, css = {}) {
+  if (n.classList.contains("hidden")) return;
+  const display = getComputedStyle(n).display;
+  n.classList.add("hidden");
+  if (still.matches || !n.animate) return;
+  css = { ...css, "pointer-events": "none" };
+  n.style.setProperty("display", display, "important");
+  for (const k in css) n.style.setProperty(k, css[k]);
+  const as = run().filter(Boolean);
+  const stop = () => {
+    if (leaving.get(n) !== stop) return;
+    leaving.delete(n);
+    clearTimeout(timer);
+    n.style.removeProperty("display");
+    for (const k in css) n.style.removeProperty(k);
+    for (const a of as) a.cancel();
+  };
+  const timer = setTimeout(stop, 600); // (in any case)
+  leaving.set(n, stop);
+  as[0].onfinish = stop;
+}
+const OUT = { fill: "forwards" };
+// Shown again; true when it was not shown.
+function enter(n) {
+  const was = n.classList.contains("hidden");
+  leaving.get(n)?.();
+  n.classList.remove("hidden");
+  return was;
+}
+// A sheet from the bottom: it slides up over a dimmed page, and down again.
+function sheetOpen(s) {
+  if (!enter(s)) return;
+  move(s, [{ opacity: 0 }, { opacity: 1 }], 200);
+  move(s.firstElementChild, [{ transform: "translateY(100%)" }, { transform: "none" }], 300);
+}
+const sheetClose = (s) => leave(s, () => [move(s, [{ opacity: 1 }, { opacity: 0 }], 220, OUT), move(s.firstElementChild, [{ transform: "none" }, { transform: "translateY(100%)" }], 220, OUT)]);
+// A card or a line in the page: fades in, a little from below; it goes at once (what is under it takes its place).
+function appear(n, on) {
+  if (!on) n.classList.add("hidden");
+  else if (enter(n)) move(n, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }]);
+}
+// A change that makes it taller or shorter: its height follows.
+function stretch(n, change) {
+  const h = n.offsetHeight;
+  change();
+  const to = n.offsetHeight;
+  if (to !== h) move(n, [{ height: h + "px", overflow: "hidden" }, { height: to + "px", overflow: "hidden" }], 240);
+}
+
 function note(text, reload) {
-  $("note").classList.toggle("hidden", !text);
+  appear($("note"), !!text);
   $("note-text").textContent = text || "";
   $("reload").classList.toggle("hidden", !reload);
   fitTerm();
@@ -441,8 +505,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function onMessage(m) {
-  if (m.t === "colors") setColors(m);
-  else if (m.t === "update") showUpdate(m.version);
+  if (m.t === "update") showUpdate(m.version);
   else if (m.t === "updating") { showUpdate(null); note(`Installing Shelf ${m.version}… Shelf restarts, then the phone reconnects.`); }
   else if (m.t === "info") {
     info = m;
@@ -450,7 +513,6 @@ function onMessage(m) {
     talkShow();
     showUpdate(m.update);
     pushState();
-    if (m.colors) setColors(m.colors);
     const p = info.panels.find((x) => x.id === sel.panel) || info.panels[0];
     sel.panel = p ? p.id : "";
     fillSelects();
@@ -458,7 +520,7 @@ function onMessage(m) {
     askList();
   } else if (m.t === "list") {
     if (m.panel !== sel.panel || m.host !== sel.host) return;
-    if (reopen) { reopen = false; if (cur && !m.error && m.sessions.some((r) => r.id === cur.id)) startOpen(); else ended(); } // (cur: null after ←)
+    if (reopen) { reopen = false; if (cur && (cur.shell || (!m.error && m.sessions.some((r) => r.id === cur.id)))) startOpen(); else ended(); } // (cur: null after ←)
     showList(m);
     if (wanted && !m.error) { const id = wanted; wanted = ""; talkOpen(id); } // (a notification touched: its session)
   } else if (m.t === "push") pushState();
@@ -493,22 +555,33 @@ function ended() { if (cur) { cur.ended = true; if (term) term.write("\r\n\x1b[2
 
 // ---------- the list ----------
 
+const LAPTOP_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3.5" width="10" height="7" rx="1.3"/><path d="M1.5 12.5h13"/></svg>';
+const SERVER_SVG = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><rect x="2.5" y="9" width="11" height="4.5" rx="1.5"/><circle class="lt" cx="5" cy="4.75" r="1" stroke="none"/><circle class="lt" cx="5" cy="11.25" r="1" stroke="none"/></svg>';
+const SPACE_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="1.75" width="9.75" height="8" rx="1.6"/><path d="M11.5 11.5v1.15a1.6 1.6 0 0 1-1.6 1.6H3.35a1.6 1.6 0 0 1-1.6-1.6V7.6A1.6 1.6 0 0 1 3.35 6H4.5"/></svg>'; // (the three as on the Mac)
+const pickIcon = (list, value) => { const i = el("span", "conn-ico"); i.innerHTML = list === $("panel") ? SPACE_SVG : value ? SERVER_SVG : LAPTOP_SVG; return i; };
+// The lights of the host shown: as its last list went.
+function connLight() {
+  const l = lastList && lastList.panel === sel.panel && lastList.host === sel.host ? (lastList.error ? "off" : "on") : "";
+  const i = $("conn-btn").querySelector(".conn-ico");
+  if (i) i.className = "conn-ico " + l;
+}
 // The menu for a list (the workspaces, the machines): a row each, ✓ on the chosen one; choosing one acts as the list.
 function pickFrom(list) {
   $("sheet-box").replaceChildren(...[...list.options].map((o) => {
     const row = el("div", "row");
-    row.append(el("span", "name", o.textContent), el("span", "check", o.value === list.value ? "✓" : ""));
-    row.onclick = () => { $("sheet").classList.add("hidden"); if (o.value !== list.value) { list.value = o.value; list.onchange(); } };
+    row.append(pickIcon(list, o.value), el("span", "name", o.textContent), el("span", "check", o.value === list.value ? "✓" : ""));
+    row.onclick = () => { sheetClose($("sheet")); if (o.value !== list.value) { list.value = o.value; list.onchange(); } };
     return row;
   }));
-  $("sheet").classList.remove("hidden");
+  sheetOpen($("sheet"));
 }
-$("sheet").onclick = (e) => { if (e.target === $("sheet")) $("sheet").classList.add("hidden"); };
+$("sheet").onclick = (e) => { if (e.target === $("sheet")) sheetClose($("sheet")); };
 $("panel-btn").onclick = () => pickFrom($("panel"));
 $("conn-btn").onclick = () => pickFrom($("conn"));
 function showPicked() {
   for (const [list, btn] of [[$("panel"), $("panel-btn")], [$("conn"), $("conn-btn")]])
-    btn.replaceChildren(el("span", "", list.options[list.selectedIndex]?.textContent || ""));
+    btn.replaceChildren(pickIcon(list, list.value), el("span", "nm", list.options[list.selectedIndex]?.textContent || ""));
+  connLight();
   $("panel-btn").classList.toggle("hidden", (info?.panels.length || 0) < 2);
 }
 function fillSelects() {
@@ -527,7 +600,27 @@ function fillSelects() {
 $("panel").onchange = () => { sel.panel = $("panel").value; fillSelects(); $("rows").replaceChildren(el("div", "empty", "Loading…")); askList(); searchAgain(); };
 $("conn").onchange = () => { sel.host = $("conn").value; saved("host", sel.host); showPicked(); $("rows").replaceChildren(el("div", "empty", "Loading…")); askList(); searchAgain(); };
 // ＋ New: a folder of the list to start in.
-const showView = (v) => { for (const x of ["list", "pick", "session", "usage"]) $(x).classList.toggle("hidden", x !== v); };
+const VIEWS = ["list", "pick", "session", "usage"];
+let slideEnd = () => {}; // (ends a slide still going)
+// The page shown. As in an iPhone app: a new one slides in from the right over the last; back, it slides off again.
+function showView(v, slide = true) {
+  slideEnd();
+  const to = $(v), from = VIEWS.map($).find((x) => x !== to && !x.classList.contains("hidden"));
+  if (!slide || !from || still.matches || !to.animate || !to.classList.contains("hidden")) {
+    for (const x of VIEWS) $(x).classList.toggle("hidden", x !== v);
+    return;
+  }
+  const fwd = v !== "list", over = fwd ? to : from;
+  const off = { transform: "translateX(100%)" }, under = { transform: "translateX(-30%)" }, on = { transform: "none" };
+  leave(from, () => [move(from, [on, fwd ? under : off], 300, OUT)],
+    { position: "absolute", left: from.offsetLeft + "px", top: from.offsetTop + "px", width: from.offsetWidth + "px", height: from.offsetHeight + "px" });
+  to.classList.remove("hidden");
+  over.classList.add("over");
+  const a = move(to, [fwd ? off : under, on], 300);
+  slideEnd = () => { slideEnd = () => {}; clearTimeout(timer); a.cancel(); over.classList.remove("over"); leaving.get(from)?.(); };
+  const timer = setTimeout(() => slideEnd(), 600);
+  a.onfinish = () => slideEnd();
+}
 $("new").onclick = () => {
   const seen = new Set(), folders = [];
   for (const r of [...(lastList?.sessions || [])].sort((a, b) => b.mtime - a.mtime))
@@ -548,8 +641,9 @@ let query = "", found = { q: "", ids: new Set() }, searchTimer = 0;
 // ↑ in the header: a newer Shelf is available; a tap installs it where Shelf runs (it restarts; see phoneInstallUpdate).
 function showUpdate(v) { $("upd").classList.toggle("hidden", !v); $("upd").dataset.v = v || ""; }
 $("upd").onclick = () => { const v = $("upd").dataset.v; if (v && confirm(`Install Shelf ${v}?\n\nShelf restarts; the phone reconnects.`)) send({ t: "update-install" }); };
-$("search-btn").onclick = () => { $("searchbar").classList.remove("hidden"); $("q").focus(); };
-$("q-x").onclick = () => { $("q").value = ""; query = ""; $("searchbar").classList.add("hidden"); $("q").blur(); if (lastList) showList(lastList); };
+const BAR_SHUT = { height: "0px", paddingTop: "0px", paddingBottom: "0px", opacity: 0 }, barOpen = () => ({ height: $("searchbar").offsetHeight + "px", opacity: 1 });
+$("search-btn").onclick = () => { if (enter($("searchbar"))) move($("searchbar"), [BAR_SHUT, barOpen()]); $("q").focus(); };
+$("q-x").onclick = () => { $("q").value = ""; query = ""; leave($("searchbar"), () => [move($("searchbar"), [barOpen(), BAR_SHUT], 200, OUT)]); $("q").blur(); if (lastList) showList(lastList); };
 $("q").addEventListener("input", () => {
   query = $("q").value.trim();
   clearTimeout(searchTimer);
@@ -596,6 +690,7 @@ const moreFolders = new Set();
 let lastList = null;
 function sessionRow(r, cls) {
   const row = el("div", "row" + (cls ? " " + cls : ""));
+  row.dataset.k = "s:" + r.id;
   row.title = `${r.cwd || ""} · ${ago(r.mtime)}`;
   row.append(el("span", "name", r.title || "(no name)"));
   if (r.keep) { const k = el("span", "keep", "∞"); k.setAttribute("aria-label", "Keeps running"); row.append(k); }
@@ -616,7 +711,7 @@ function sessionMenu(r) {
   const item = (label, run, danger) => {
     const row = el("div", "row" + (danger ? " danger" : ""));
     row.append(el("span", "name", label));
-    row.onclick = () => { $("sheet").classList.add("hidden"); run(); };
+    row.onclick = () => { sheetClose($("sheet")); run(); };
     return row;
   };
   const doIt = (o) => send({ t: "do", id: r.id, ...o });
@@ -626,10 +721,41 @@ function sessionMenu(r) {
     item("Rename", () => { const name = prompt("Name", r.title || ""); if (name !== null) doIt({ op: "rename", name }); }),
     ...(r.status ? [item("Stop session", () => { if (confirm(`Stop "${r.title}"?`)) doIt({ op: "stop" }); }, true)] : []),
     item("Delete…", () => { if (confirm(`Delete "${r.title}"?\n\nIts conversation is removed for good.`)) doIt({ op: "delete" }); }, true));
-  $("sheet").classList.remove("hidden");
+  sheetOpen($("sheet"));
 }
+const groupHead = (name) => { const g = el("div", "group", name); g.dataset.k = "g:" + name; return g; };
+// The list drawn again: a row that moves glides to its new place, a new one fades in, one gone fades out. Another
+// machine's list, or a search: the whole list fades in.
+let listOf = "";
 function showList(m) {
+  const box = $("rows"), of = [m.panel, m.host, !!query].join("|"), same = of === listOf && !m.error;
+  const seen = !still.matches && !$("list").classList.contains("hidden"), was = new Map();
+  if (seen && same && !query) for (const n of box.children) if (n.dataset.k) was.set(n.dataset.k, { n, y: n.getBoundingClientRect().top, top: n.offsetTop });
+  listOf = m.error ? "" : of;
+  drawList(m);
+  if (!seen) return;
+  if (!same) { move(box, [{ opacity: 0 }, { opacity: 1 }]); return; }
+  if (!was.size) return;
+  const r = box.getBoundingClientRect(), inView = (y) => y > r.top - 60 && y < r.bottom + 10;
+  for (const n of [...box.children]) {
+    const k = n.dataset.k, o = was.get(k), y = n.getBoundingClientRect().top;
+    if (!k) continue;
+    was.delete(k);
+    if (!o) { if (inView(y)) move(n, [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], 260); }
+    else if (Math.abs(o.y - y) > 0.5 && (inView(y) || inView(o.y))) move(n, [{ transform: `translateY(${o.y - y}px)` }, { transform: "none" }], 260);
+  }
+  for (const { n, y, top } of was.values()) {
+    if (!inView(y)) continue;
+    delete n.dataset.k;
+    n.style.cssText = `position: absolute; left: 10px; right: 10px; top: ${top}px; pointer-events: none;`;
+    box.prepend(n);
+    const a = move(n, [{ opacity: 1 }, { opacity: 0 }], 140, OUT);
+    if (a) a.onfinish = () => n.remove(); else n.remove();
+  }
+}
+function drawList(m) {
   lastList = m;
+  connLight();
   if (m.termFont) document.documentElement.style.setProperty("--chat-font", m.termFont + 3 + "px"); // (as Settings > Font size on the Mac)
   const box = $("rows"), top = box.scrollTop;
   if (m.error) { box.replaceChildren(el("div", "empty", m.error)); return; }
@@ -647,8 +773,8 @@ function showList(m) {
   // As the sidebar: a pinned one shows under Pinned only (not in Active too), the most recently pinned first.
   const active = m.sessions.filter((r) => r.status && !r.pinned).sort((a, b) => b.mtime - a.mtime);
   const pinned = m.sessions.filter((r) => r.pinned).sort((a, b) => (b.pinOrder ?? -1) - (a.pinOrder ?? -1));
-  if (active.length) out.push(el("div", "group", "Active"), ...active.map((r) => sessionRow(r)));
-  if (pinned.length) out.push(el("div", "group", "Pinned"), ...pinned.map((r) => sessionRow(r)));
+  if (active.length) out.push(groupHead("Active"), ...active.map((r) => sessionRow(r)));
+  if (pinned.length) out.push(groupHead("Pinned"), ...pinned.map((r) => sessionRow(r)));
   // As the sidebar: one in Active or Pinned is not repeated in its folder (the folder stays, for its ＋).
   const folders = new Map();
   for (const r of [...m.sessions].sort((a, b) => b.mtime - a.mtime)) {
@@ -656,10 +782,11 @@ function showList(m) {
     if (!folders.has(k)) folders.set(k, []);
     if (!active.includes(r) && !pinned.includes(r)) folders.get(k).push(r);
   }
-  if (folders.size) out.push(el("div", "group", "Projects"));
+  if (folders.size) out.push(groupHead("Projects"));
   for (const [cwd, rs] of folders) {
     const key = sel.host + "|" + cwd, isOpen = openFolders.has(key);
     const head = el("div", "row folder" + (isOpen ? "" : " closed"));
+    head.dataset.k = "f:" + cwd;
     head.insertAdjacentHTML("beforeend", FOLDER_SVG);
     const plus = el("button", "plus", "＋");
     plus.type = "button";
@@ -677,6 +804,7 @@ function showList(m) {
     out.push(...shown.map((r) => sessionRow(r, "sub")));
     if (rs.length > shown.length) {
       const more = el("div", "row more", `Show ${rs.length - shown.length} more`);
+      more.dataset.k = "m:" + cwd;
       more.onclick = () => { moreFolders.add(key); showList(lastList); };
       out.push(more);
     }
@@ -731,7 +859,8 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
     return setTimeout(() => { if (cur === want) startOpen(fresh, tries + 1); }, 200);
   }
   reopen = false; // (opened now: not again when the list comes)
-  chatMode = true;
+  chatMode = !cur.shell; // (a terminal: no chat)
+  $("session").classList.toggle("shellmode", !!cur.shell);
   showView("session");
   // A step in the history: Safari's back (its edge swipe, its ‹) goes back to the list, not away from Shelf. Not on the
   // Home Screen: iOS's own swipe there flashes white at the edges; the edge swipe below does it in Shelf's colors.
@@ -744,7 +873,7 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
   scr = { sig: "" };
   $("session").classList.toggle("chatmode", chatMode);
   renderChat(true);
-  term = new Terminal({ fontFamily: 'Menlo, "SF Mono", Consolas, "DejaVu Sans Mono", monospace', fontSize: CHAT_FONT, lineHeight: 1.15, cursorBlink: true,
+  term = new Terminal({ fontFamily: 'Menlo, "SF Mono", Consolas, "DejaVu Sans Mono", monospace', fontSize: chatMode ? CHAT_FONT : font, lineHeight: 1.15, cursorBlink: true,
     allowProposedApi: true, scrollback: 5000, theme: termTheme() });
   fit = new FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -756,24 +885,37 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
   const dictated = dictationFilter(term);
   term.onData((d) => { d = dictated(d); if (d) send({ t: "in", d }); });
   term.onResize(({ rows, cols }) => send({ t: "size", rows, cols }));
-  if (!fresh) send({ t: "open", id: cur.id, rows: term.rows, cols: term.cols });
+  if (cur.shell) send({ t: "term", panel: cur.panel, host: cur.host, rows: term.rows, cols: term.cols });
+  else if (!fresh) send({ t: "open", id: cur.id, rows: term.rows, cols: term.cols });
   else send({ t: "size", rows: term.rows, cols: term.cols });
-  setView(true);
+  setView(chatMode);
 }
+// The top bar's >_: a terminal on the machine the list shows, in its workspace's account (see termOpen in
+// main.js). It keeps running in Shelf's tmux there when you go back, and opens again where it was; exit ends it.
+function openTerminal() {
+  const where = sel.host ? sel.host.replace(/^.*@/, "").split(".")[0] : (info && info.mac) || "Local";
+  cur = { id: "", title: "Terminal: " + where, panel: sel.panel, host: sel.host, shell: true };
+  startOpen();
+}
+$("termbtn").onclick = openTerminal;
+// ✕ (a terminal only): ends its shell, as exit does, and goes back; ‹ leaves it running.
+$("term-end").onclick = () => { if (cur && cur.shell) send({ t: "term-end", panel: cur.panel, host: cur.host }); goBack(); };
 $("back").onclick = () => goBack();
 // Back to the list: through the history when opening the session made a step there (see startOpen), so that it goes.
 function goBack() {
-  if (history.state && history.state.session) { history.back(); return; } // (then popstate: backNow)
+  if (history.state && history.state.session) { backAsked = true; history.back(); return; } // (then popstate: backNow)
   backNow();
 }
-addEventListener("popstate", () => { if (!$("session").classList.contains("hidden")) backNow(); });
+// (Safari's own back, its edge swipe, has moved the page already: no slide after it)
+let backAsked = false;
+addEventListener("popstate", () => { const asked = backAsked; backAsked = false; if (!$("session").classList.contains("hidden")) backNow(asked); });
 let swipeReset = () => {}; // (see the edge swipe)
 function isApp() { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; }
-function backNow() {
+function backNow(slide = true) {
   send({ t: "close" });
   cur = null; reopen = false; making = null;
-  if (term) { term.dispose(); term = null; }
-  showView("list");
+  if (term) { const old = term; term = null; old.blur(); setTimeout(() => old.dispose(), 400); } // (seen until it has slid off)
+  showView("list", slide && !$("list").classList.contains("peek")); // (after the edge swipe it is off already)
   swipeReset();
   askList();
 }
@@ -808,6 +950,7 @@ function backNow() {
       if (dx < 12) return;
       sw.on = true;
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // (the keyboard down)
+      slideEnd();
       peek(true);
     }
     e.preventDefault(); e.stopPropagation(); // (no scroll of the chat or the terminal under it)
@@ -842,10 +985,11 @@ $("bigger").onclick = () => setFont(font + 1);
 // keyboard stays as it is.
 // Only what Claude needs: Esc stops it or cancels, ↑ ↓ move through its choices, ↵ picks one (with the keyboard down),
 // ⇧Tab switches its mode, ^C. Typing is in the terminal (touch it: the keyboard comes up); scrolling is a finger on it.
-const KEYS = [["Esc", "\x1b", "Escape"], ["↑", "\x1b[A", "Up"], ["↓", "\x1b[B", "Down"], ["↵", "\r", "Enter"],
-  ["⇧Tab", "\x1b[Z", "Shift Tab: mode"], ["^C", "\x03", "Control C"]];
-for (const [label, seq, name] of KEYS) {
-  const b = el("button", "", label);
+// In a terminal (see openTerminal): Tab in place of ⇧Tab, for the shell's completion.
+const KEYS = [["Esc", "\x1b", "Escape"], ["Tab", "\t", "Tab", "shellkey"], ["↑", "\x1b[A", "Up"], ["↓", "\x1b[B", "Down"], ["↵", "\r", "Enter"],
+  ["⇧Tab", "\x1b[Z", "Shift Tab: mode", "claudekey"], ["^C", "\x03", "Control C"]];
+for (const [label, seq, name, cls] of KEYS) {
+  const b = el("button", cls || "", label);
   b.setAttribute("aria-label", name);
   b.type = "button";
   if (label === "↵") b.className = "big";
@@ -865,7 +1009,7 @@ for (const [label, seq, name] of KEYS) {
     let text = "";
     try { text = await navigator.clipboard.readText(); } catch {}
     if (text) pasteText(text);
-    else { $("paste-text").value = ""; $("pastebox").classList.remove("hidden"); $("paste-text").focus(); }
+    else { $("paste-text").value = ""; sheetOpen($("pastebox")); $("paste-text").focus(); }
   };
   $("keys").append(b);
 }
@@ -876,12 +1020,13 @@ function pasteText(text) {
   const d = marked ? "\x1b[200~" + text.replace(/\x1b\[20[01]~/g, "") + "\x1b[201~" : text;
   for (let i = 0; i < d.length; i += 50000) send({ t: "in", d: d.slice(i, i + 50000) }); // (Shelf takes up to 100000 at a time)
 }
-$("paste-cancel").onclick = () => $("pastebox").classList.add("hidden");
-$("paste-send").onclick = () => { $("pastebox").classList.add("hidden"); pasteText($("paste-text").value); };
+$("paste-cancel").onclick = () => sheetClose($("pastebox"));
+$("paste-send").onclick = () => { sheetClose($("pastebox")); pasteText($("paste-text").value); };
 // The photo key, first: a plain icon.
 {
   const b = el("button");
   b.id = "attach";
+  b.className = "claudekey"; // (a photo's path goes to Claude's prompt: not in a terminal)
   b.type = "button";
   b.setAttribute("aria-label", "Add a photo");
   b.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>';
@@ -971,7 +1116,8 @@ function setView(on) {
   scr.sig = "";
   if (on) { renderChat(true); pollChat(); readScreen(); }
 }
-$("tochat").onclick = () => setView(true);
+$("tochat").onclick = () => showChat(true);
+function showChat(on) { setView(on); move($(on ? "chat" : "term"), [{ opacity: 0 }, { opacity: 1 }]); } // (one fades in, in place of the other)
 
 // The conversation: asked for every 1.5 s from where it was read to (Shelf reads the transcript; see chat in main.js).
 function pollChat() {
@@ -1006,7 +1152,7 @@ function gotChat(m) {
     if (i >= 0) chat.pending.splice(i, 1);
   }
   renderChat(first);
-  if (first) moreOlder();
+  if (first) { move($("chat"), [{ opacity: 0 }, { opacity: 1 }]); moreOlder(); }
 }
 // Scrolled to the top (or too few messages to fill the screen): the earlier ones, 2 MB of the transcript at a time
 // (Claude's tool output takes up most of it), shown above with the view kept where it was.
@@ -1026,10 +1172,16 @@ $("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = c.
 // ↓: to the end, while the chat is not at it (a long reply shows from its start, see replyTop).
 function showDown() {
   const c = $("chat"), b = $("down");
-  b.classList.toggle("hidden", chatAtEnd);
+  const faint = { opacity: 0, transform: "scale(.8)" }, full = { opacity: 1, transform: "none" };
+  if (chatAtEnd) leave(b, () => [move(b, [full, faint], 160, OUT)]);
+  else if (enter(b)) move(b, [faint, full], 180);
   b.style.top = c.offsetTop + c.clientHeight - 48 + "px";
 }
-$("down").onclick = () => { const c = $("chat"); c.scrollTop = c.scrollHeight; };
+$("down").onclick = () => { // (from far up: most of the way at once, the last screens smoothly)
+  const c = $("chat"), end = c.scrollHeight - c.clientHeight;
+  c.scrollTop = Math.max(c.scrollTop, still.matches ? end : end - 2 * c.clientHeight);
+  if (!still.matches) c.scrollTo({ top: end, behavior: "smooth" });
+};
 // Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
 // once per reply, instead of its end. (The key: your last message.) Returns true when it did. (As cvReplyTop on the Mac.)
 function replyTop(box, node, follow) {
@@ -1074,7 +1226,7 @@ function panelNow(lines, sel = () => "") {
   const ind = Math.min(...rest.filter((l) => l.trim()).map((l) => /^ */.exec(l)[0].length));
   return { tabs, cur: tabs.includes(cur) ? cur : "", text: rest.map((l) => l.slice(Number.isFinite(ind) ? ind : 0).trimEnd()).join("\n"), keys: lines[k].trim() };
 }
-let panelSig = "";
+let panelSig = "", panelTab = "";
 function showPanel(lines, b) {
   const card = $("cpanel");
   const sel = (y) => {
@@ -1084,8 +1236,8 @@ function showPanel(lines, b) {
     return out;
   };
   const p = panelNow(lines, sel);
-  card.classList.toggle("hidden", !p);
-  if (!p) { panelSig = ""; return false; }
+  appear(card, !!p);
+  if (!p) { panelSig = panelTab = ""; return false; }
   const sig = JSON.stringify(p);
   if (sig === panelSig) return true;
   panelSig = sig;
@@ -1094,7 +1246,10 @@ function showPanel(lines, b) {
   const tabs = el("div", "tabs");
   if (p.cur) for (const [i, n] of p.tabs.entries()) tabs.append(btn(n, n === p.cur ? "on" : "", () => { const d = i - p.tabs.indexOf(p.cur); if (d) key((d > 0 ? "\x1b[C" : "\x1b[D").repeat(Math.abs(d))); }));
   else if (/←\/→/.test(p.keys)) tabs.append(btn("‹", "", () => key("\x1b[D")), btn("›", "", () => key("\x1b[C")));
-  card.replaceChildren(...(tabs.childElementCount ? [tabs] : []), el("pre", "", p.text), btn("Close", "", () => key("\x1b")));
+  const pre = el("pre", "", p.text);
+  card.replaceChildren(...(tabs.childElementCount ? [tabs] : []), pre, btn("Close", "", () => key("\x1b")));
+  if (panelTab && p.cur !== panelTab) move(pre, [{ opacity: 0 }, { opacity: 1 }]); // (another tab: its text fades in)
+  panelTab = p.cur;
   if (atEnd && !chatHeld()) chatBox.scrollTop = chatBox.scrollHeight;
   return true;
 }
@@ -1157,7 +1312,7 @@ setInterval(() => {
   if (!box) { btw.first = 0; btw.sig = ""; card.classList.add("hidden"); return; }
   const { question, text } = box;
   const ours = BTW_COCKPIT.some((x) => question.startsWith(x.slice(0, 25)));
-  card.classList.toggle("hidden", ours);
+  appear(card, !ours);
   if (!ours) {
     const sig = question + "\n" + text;
     if (sig !== btw.sig) {
@@ -1277,7 +1432,7 @@ function renderChat(toEnd) {
     const d = el("div", "empty", "The session ended. Go back to the list."), b = el("button", "", "Show the terminal");
     b.type = "button";
     b.style.cssText = "display: block; margin: 12px auto 0; height: 36px; padding: 0 14px;";
-    b.onclick = () => setView(false);
+    b.onclick = () => showChat(false);
     d.append(b);
     nodes.push(d);
   }
@@ -1292,7 +1447,7 @@ function renderChat(toEnd) {
     else if ((it.who === "event" && (it.kind === "goal" || /^Goal (cleared|removed|stopped)/i.test(it.t))) || (it.who === "me" && /^\/goal\s+clear\b/.test(it.t))) endAt = Math.max(endAt, at);
   }
   if (setAt <= endAt) g = "";
-  $("goal").classList.toggle("hidden", !g);
+  appear($("goal"), !!g);
   $("meta").classList.remove("hidden");
   $("meta").textContent = "⋯"; // (what is chosen: in its menu)
   $("goal").replaceChildren(el("span", "ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
@@ -1322,7 +1477,7 @@ function showWorking() {
   $("working-text").textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background · " + more : "Working in the background…")
     : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…") + (more ? " · " + more : "");
   if (!s.working) stepsOpen = false;
-  $("steps").classList.toggle("hidden", !stepsOpen || !s.working);
+  appear($("steps"), stepsOpen && !!s.working);
   if (stepsOpen) $("steps").replaceChildren(...steps.slice(-30, -1).map((t) => el("div", "", t)));
 }
 $("working-line").onclick = () => { const box = $("chat"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
@@ -1375,11 +1530,11 @@ $("meta").onclick = (e) => {
     const name = el("span", "name", label);
     if (on && guess) name.append(el("span", "def", " default"));
     r.append(name, el("span", "check", on ? "✓" : ""));
-    r.onclick = () => { $("msheet").classList.add("hidden"); sayRobust(cmd); };
+    r.onclick = () => { sheetClose($("msheet")); sayRobust(cmd); };
     return r;
   };
   const other = (name) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", "✓")); return r; }; // (not in the list: to see, not to choose)
-  const mrow = (m) => { const r = el("div", "row"); r.append(el("span", "name", m), el("span", "check", curMode === m ? "✓" : "")); r.onclick = () => { $("msheet").classList.add("hidden"); setMode(m); }; return r; };
+  const mrow = (m) => { const r = el("div", "row"); r.append(el("span", "name", m), el("span", "check", curMode === m ? "✓" : "")); r.onclick = () => { sheetClose($("msheet")); setMode(m); }; return r; };
   // How full its context is, as Claude's status line says (sessions Shelf started).
   const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
   const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
@@ -1387,9 +1542,9 @@ $("meta").onclick = (e) => {
     ...MODELS.map((f) => row(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
     el("div", "note", "Model and effort: for this session only."));
-  $("msheet").classList.remove("hidden");
+  sheetOpen($("msheet"));
 };
-$("msheet").onclick = (e) => { if (e.target === $("msheet")) $("msheet").classList.add("hidden"); };
+$("msheet").onclick = (e) => { if (e.target === $("msheet")) sheetClose($("msheet")); };
 // The queued messages back into the box to change them: ↑ in Claude's prompt takes them all out of its queue (into
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function editQueue(texts) {
@@ -1457,7 +1612,7 @@ function evNode(it) {
   const d = el("div", "ev " + (it.kind || "info"));
   const text = el("span", "ev-text", it.t.replace(/^(Will check back in [^:]+)/, (w) => w + dueAt(it)));
   d.append(el("span", "ev-mark", EV_MARK[it.kind] || "·"), text);
-  if (it.kind === "wait") d.onclick = () => d.classList.toggle("open"); // (its first lines; touched: all of it)
+  if (it.kind === "wait") d.onclick = () => stretch(d, () => d.classList.toggle("open")); // (its first lines; touched: all of it)
   return d;
 }
 // Claude's Markdown, as a reader expects it: paragraphs, lists (in lists too), headings, tables, code blocks, `code`,
@@ -1644,7 +1799,7 @@ function readScreen() {
   const box = $("chat"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   showWorking();
   const a = $("ask");
-  a.classList.toggle("hidden", !s.ask);
+  appear(a, !!s.ask);
   if (s.ask) {
     const btn = (label, cls, run) => { const b = el("button", cls, label); b.type = "button"; b.onclick = run; return b; };
     // Many answers: a box on each choice, filled when chosen (a touch toggles it); Submit or Next is the blue one.
@@ -1657,7 +1812,7 @@ function readScreen() {
     a.replaceChildren(...(s.ask.detail || []).map((d) => el("div", d.code ? "detail code" : "detail", d.t)), el("div", "q", s.ask.other ? "The terminal asks (answer it there): " + s.ask.q : s.ask.q || "Claude asks:"),
       ...(s.ask.answers || []).map((t) => el("div", "answer", t)),
       ...(s.ask.opts.length ? [...s.ask.opts.map(pick), ...(s.ask.go ? [btn(s.ask.go, "first", () => send({ t: "in", d: "\x1b[C" }))] : [])]
-        : [btn("Show the terminal", "first", () => setView(false))]));
+        : [btn("Show the terminal", "first", () => showChat(false))]));
   }
   goIcon();
   if (atEnd && !chatHeld()) box.scrollTop = box.scrollHeight;
@@ -1712,7 +1867,7 @@ const SLASH = ["/compact", "/clear", "/goal", "/context", "/cost", "/init", "/re
 function slashRow() {
   const v = $("say").value, hits = /^\/[a-z-]*$/.test(v) ? SLASH.filter((c) => c.startsWith(v) && c !== v) : [];
   const was = $("slash").classList.contains("hidden");
-  $("slash").classList.toggle("hidden", !hits.length);
+  appear($("slash"), !!hits.length);
   $("slash").replaceChildren(...hits.map((c) => {
     const b = el("button", "", c);
     b.type = "button";
@@ -1727,7 +1882,7 @@ $("say").addEventListener("input", () => { growSay(); goIcon(); slashRow(); });
 let files = [];
 function addFile(path, url) { files.push({ path, url }); showFiles(); goIcon(); }
 function showFiles() {
-  $("files").classList.toggle("hidden", !files.length);
+  appear($("files"), !!files.length);
   $("files").replaceChildren(...files.map((f) => {
     const chip = el("div", "file");
     if (f.url) { const img = el("img"); img.src = f.url; img.alt = ""; chip.append(img); } else chip.append(el("span", "file-name", f.path.split("/").pop()));
@@ -2118,14 +2273,14 @@ $("prefs").onclick = async () => {
   const item = (label, run) => {
     const row = el("div", "row");
     row.append(el("span", "name", label));
-    row.onclick = () => { $("sheet").classList.add("hidden"); run(); };
+    row.onclick = () => { sheetClose($("sheet")); run(); };
     return row;
   };
   const off = (label) => { const row = el("div", "row off"); row.append(el("span", "name", label)); return row; };
   $("sheet-box").replaceChildren(el("div", "group", "Settings"),
     pushAble() ? item((pushOn ? "✓ " : "") + "Notifications", pushToggle) : off("Notifications: open Shelf from its Home Screen icon"),
     item("Usage", usageOpen));
-  $("sheet").classList.remove("hidden");
+  sheetOpen($("sheet"));
 };
 
 // Settings > Usage: Claude's plan limits of each workspace's account (as /usage shows them), from the newest status

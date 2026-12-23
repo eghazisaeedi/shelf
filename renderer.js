@@ -5752,6 +5752,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.480.0", items: [
+    "Phone: pages slide, menus come up from the bottom, and the list's rows glide to their new place. Nothing moves with the phone's Reduce Motion on.",
+    "Phone: the bottom of the list looks as on the Mac: no lines or boxes, and an icon for this Mac or a host, with its connection lights.",
+    "Phone: the terminal button (>_) at the top of the list is back.",
+    "Phone: always in the Graphite theme, whatever the colors on the Mac.",
+  ] },
   { v: "1.479.0", items: [
     "Phone: the first page no longer shows Shelf's icon and name, so the list has more room.",
   ] },
@@ -5830,14 +5836,6 @@ const WHATS_NEW = [
   ] },
   { v: "1.461.0", items: [
     "Chat view (Mac and phone): /cost, /status, /stats, /usage and /config show their panel as a card, with its tabs (click one to switch), its text and Close. Before, nothing showed in the chat: Claude Code writes none of it to the conversation.",
-  ] },
-  { v: "1.460.0", items: [
-    "Chat view (Mac and phone): a message you paste that has Claude Code's tags in it (such as \"<bash-stdout>\" in a terminal's output) no longer goes missing from the chat, and one that starts with \"<\" (pasted HTML or XML) shows too.",
-    "Chat view (Mac and phone): a message no longer shows \"Not sent\" for a moment when you come back to a session; it says so only when a read of the conversation 30 s after it went does not have it.",
-    "Status and chat view: words such as \"Esc to cancel\" or \"esc to interrupt\" in Claude's reply or at its prompt no longer show the session as needing input or working, and a bulleted reply line no longer counts as Claude's spinner.",
-    "A session's name from a pasted first message no longer shows Claude Code's paste tags.",
-    "Deleting a session no longer shows it in the sidebar for a moment before it goes.",
-    "New-session page: keep running stays as you left it, for each host and this Mac.",
   ] },
 ];
 const verNum = (v) => v.split(".").reduce((n, x) => n * 1000 + (+x || 0), 0);
