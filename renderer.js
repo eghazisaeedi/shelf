@@ -5752,6 +5752,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.479.0", items: [
+    "Phone: the first page no longer shows Shelf's icon and name, so the list has more room.",
+  ] },
   { v: "1.478.0", items: [
     "Chat view: the message box no longer moves a little when you type the first letter.",
   ] },
@@ -5835,9 +5838,6 @@ const WHATS_NEW = [
     "A session's name from a pasted first message no longer shows Claude Code's paste tags.",
     "Deleting a session no longer shows it in the sidebar for a moment before it goes.",
     "New-session page: keep running stays as you left it, for each host and this Mac.",
-  ] },
-  { v: "1.459.0", items: [
-    "A session read in another Shelf (your phone on another Mac's Shelf or a server, say) is no longer blue here a few seconds later, and the other way around. Shelf keeps what you read in ~/.cache/shelf/seen.json on the computer where the session runs.",
   ] },
 ];
 const verNum = (v) => v.split(".").reduce((n, x) => n * 1000 + (+x || 0), 0);
