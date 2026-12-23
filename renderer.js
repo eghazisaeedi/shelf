@@ -5752,6 +5752,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.478.0", items: [
+    "Chat view: the message box no longer moves a little when you type the first letter.",
+  ] },
   { v: "1.477.0", items: [
     "Shelf is leaner: Bots and Chats are removed. The files of a bot stay on disk, and its conversation shows as a normal session.",
     "The sidebar has one list, so the view buttons beside New are gone (and ⌘1, ⌘2, ⌘3, ⌥⌘B and ⌥⌘N).",
@@ -5835,11 +5838,6 @@ const WHATS_NEW = [
   ] },
   { v: "1.459.0", items: [
     "A session read in another Shelf (your phone on another Mac's Shelf or a server, say) is no longer blue here a few seconds later, and the other way around. Shelf keeps what you read in ~/.cache/shelf/seen.json on the computer where the session runs.",
-  ] },
-  { v: "1.458.0", items: [
-    "Chat view (Mac and phone): a turn that ends with no reply text, only thinking, shows its thinking, dimmed (as the terminal's \"· summary\").",
-    "Chat view: questions with several answers have boxes to tick and a Submit button, and the \"Review your answers\" step shows.",
-    "Chat view (Mac and phone): text mentioning /btw and \"Esc to close\" higher up on the screen no longer shows as a /btw card.",
   ] },
 ];
 const verNum = (v) => v.split(".").reduce((n, x) => n * 1000 + (+x || 0), 0);
