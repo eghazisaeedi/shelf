@@ -427,9 +427,8 @@ def list_sessions():
         cwd = session_folder(os.path.basename(os.path.dirname(p)), [moved.get(sid), cwd, info["cwd"]])
         if cwd and (cwd + "/").startswith(os.path.join(CACHE_DIR, "quick") + "/"):  # an older Shelf's chats: not listed
             continue
-        # Its folder is gone: it cannot be opened (Claude finds it only there), so not listed. Shelf's own folders
-        # (chats) are made when one starts.
-        if cwd and not (cwd + "/").startswith(CACHE_DIR + "/") and not is_dir(cwd):
+        # Its folder is gone: it cannot be opened (Claude finds it only there), so not listed.
+        if cwd and not is_dir(cwd):
             continue
         out.append({
             "id": sid,

@@ -438,12 +438,11 @@ function listSessions(config) {
     seen.add(id);
     const where = sessionFolder(path.basename(path.dirname(f)), [state.movedHere[id], i.cwd]);
     if (where === QUICK_DIR || (where || "").startsWith(QUICK_DIR + path.sep)) continue; // an older Shelf's chats
-    const chat = CHAT_DIR_RE.test(where); // a chat (see quick-info): listed in any case, shown in the Chat view
     const bot = BOT_DIR_RE.test(where); // a bot (see bot-create): likewise, in the Bots view
-    if (!chat && !bot && roots.length && !roots.some((r) => where === r || where.startsWith(r + path.sep))) continue;
-    // Its folder is gone: it cannot be opened (Claude finds it only there), so not listed. Chats' and bots' folders
-    // are Shelf's own (made when one starts).
-    if (!chat && !bot && !dirExists(where)) continue;
+    if (!bot && roots.length && !roots.some((r) => where === r || where.startsWith(r + path.sep))) continue;
+    // Its folder is gone: it cannot be opened (Claude finds it only there), so not listed. Bots' folders
+    // are Shelf's own.
+    if (!bot && !dirExists(where)) continue;
     out.push({
       id,
       cwd: where, // where Claude finds it with --resume (see sessionFolder)
@@ -451,7 +450,7 @@ function listSessions(config) {
       named: !!i.custom, ai: !!i.ai, // Claude has a name for it (/rename), or a title of its own: see syncNames in renderer.js
       mtime: st.mtimeMs, size: st.size, // size: how long the conversation is (see homeDots in renderer.js)
       pinned: state.pins.includes(id), pinOrder: state.pins.indexOf(id),
-      archived: state.archived.includes(id), awake: !!state.keepAwake[id], ...(chat ? { chat: true } : {}), ...(bot ? { bot: true } : {}),
+      archived: state.archived.includes(id), awake: !!state.keepAwake[id], ...(bot ? { bot: true } : {}),
       ...(i.peers?.length ? { peers: i.peers } : {}), // messages from other sessions (see peerMsgs)
       ...(i.typed?.length ? { typed: i.typed } : {}), // text it typed into others (see typedMsgs)
     });
@@ -812,7 +811,7 @@ function claudeCmd(args, file, config, host, cwd = "", prog = "claude") {
 // Settings for this start (--settings, in double quotes so that "$HOME" is the home folder where it runs):
 // - With a config folder other than ~/.claude, Claude still reads ~/.claude/CLAUDE.md (and its rules) in a folder
 //   under the home folder: it takes them for the home folder's project files. They belong to the other account, so
-//   they are left out. A chat (--bare) reads no CLAUDE.md anyway.
+//   they are left out.
 // - A bot's memory is in its own folder. Claude's default is per git repository, so in a home folder that is one
 //   (dotfiles), every bot would share the home folder's memory.
 const OTHER_MD = ["CLAUDE.md", "AGENTS.md", "rules/**"].map((f) => `\\"$HOME/.claude/${f}\\"`).join(",");
@@ -853,7 +852,7 @@ const progWord = (prog, config, host) => {
   return `"$([ -x ${file} ] && printf %s ${file} || printf %s ${shq(m[1])})"` + (m[2] || "");
 };
 const claudeBin = (config, host, args = [], cwd = "", extra = [], prog = "claude") => {
-  const set = [...extra], other = !isDefaultOn(config, host) && !args.includes("--bare"), bot = BOT_DIR_RE.test(cwd);
+  const set = [...extra], other = !isDefaultOn(config, host), bot = BOT_DIR_RE.test(cwd);
   if (other) set.push(`\\"claudeMdExcludes\\":[${OTHER_MD}]`);
   if (bot) set.push(`\\"autoMemoryDirectory\\":\\"${cwd}/memory\\"`);
   return progWord(prog, config, host) + (other && atHome(cwd, host) ? " --setting-sources user" : "") + (set.length ? ` --settings "{${set.join(",")}}"` : "") +
@@ -920,8 +919,7 @@ function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
     : `if [ -x "$SHELF_TMUX" ]; then if ${TMUX} has-session -t ${temp} 2>/dev/null; then ${rmf}exec ${TMUX} attach -t ${temp}; fi; ` +
       `exec ${TMUX} new-session -s ${temp} ${shq(inner)} \\; set-option destroy-unattached on; fi; exec ${inner}`;
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
-  // A chat's folder is made on its first start (see quick-info).
-  return REMOTE_PATH + (CHAT_DIR_RE.test(cwd) ? `mkdir -p ${shq(cwd)} 2>/dev/null; ` : "") + `cd ${shq(cwd)} 2>/dev/null || { printf '[Folder not found on this host: %s]\\n' ${shq(cwd)}; ${rmf}exit 1; }; ` +
+  return REMOTE_PATH + `cd ${shq(cwd)} 2>/dev/null || { printf '[Folder not found on this host: %s]\\n' ${shq(cwd)}; ${rmf}exit 1; }; ` +
     `export LANG=en_US.UTF-8 LC_CTYPE=en_US.UTF-8; ${conf}; ` +
     // A kept one ("shelf-<id>") is always attached as kept, whatever the saved setting says: it runs kept, and a lost
     // setting must not end it (once made temporary it would end when Shelf disconnects). See remoteList.
@@ -953,7 +951,6 @@ async function remoteList(host, config) {
   takeSeen(d.seen, host + "::"); // (replies seen in another Shelf: see shareSeen)
   if (!keepChecked.has(host)) {
     keepChecked.add(host);
-    chatOrphans(host); // chat folders whose conversation is gone there
     // Only when the host's tmux answered clearly (keptKnown); never for a session whose Claude still runs there.
     if (d.keptKnown) for (const k of keepAtStart) {
       const sid = k.slice(host.length + 2);
@@ -1184,10 +1181,10 @@ function reId(dir, oldId, newId) {
     (err, _out, errOut) => resolve(err ? { error: (errOut || err.message).trim().split("\n").pop() } : { ok: true })));
 }
 
-// A bot's or a chat's own folder (see BOT_DIR_RE, CHAT_DIR_RE) and its Claude memory, copied to the same place on
+// A bot's own folder (see BOT_DIR_RE) and its Claude memory, copied to the same place on
 // another host or this Mac (under the home folder there), before its conversation moves there (see continueOn): so
 // no folder is asked for, and a bot keeps its instructions, settings, files and memory. A bot whose folder name is
-// there already: refused. A chat's folder there already (moved back): written over. { dir, made } or { error }.
+// there already: refused. { dir, made } or { error }.
 // undo: remove a folder an earlier call made (its conversation did not move).
 async function hostHome(host) {
   if (!remoteHome.has(host)) {
@@ -1199,14 +1196,14 @@ async function hostHome(host) {
 ipcMain.handle("shelf-dir-copy", async (e, from, cwd, to, undo) => {
   const p = panelOf(e);
   from = from || ""; to = to || "";
-  const m = /\/\.cache\/shelf\/(bots|chats)\/([^/]+)$/.exec(cwd || "");
-  if (!m || !(BOT_DIR_RE.test(cwd) || CHAT_DIR_RE.test(cwd))) return { error: "Not a bot's or a chat's folder." };
+  const m = /\/\.cache\/shelf\/(bots)\/([^/]+)$/.exec(cwd || "");
+  if (!m || !BOT_DIR_RE.test(cwd)) return { error: "Not a bot's folder." };
   const home = to ? await hostHome(to) : HOME;
   if (!home) return { error: `${to} does not answer.` };
   const parent = `${home}/.cache/shelf/${m[1]}`, dest = `${parent}/${m[2]}`;
   const sh = (host, cmd) => host ? ssh(host, cmd) : new Promise((resolve) => execFile("/bin/bash", ["-c", cmd], { env: cleanEnv(), maxBuffer: 1 << 20 },
     (err, out, errOut) => resolve({ code: err ? 1 : 0, out: out || "", err: errOut || (err ? err.message : "") })));
-  if (undo) { if (BOT_DIR_RE.test(dest) || CHAT_DIR_RE.test(dest)) await sh(to, `rm -rf ${shq(dest)}`); return { ok: true }; }
+  if (undo) { if (BOT_DIR_RE.test(dest)) await sh(to, `rm -rf ${shq(dest)}`); return { ok: true }; }
   const srcCfg = from ? hostConfig(p, from) : localConfig(p), dstCfg = to ? hostConfig(p, to) : localConfig(p);
   if (!srcCfg || !dstCfg) return { error: "This workspace has no sessions on this Mac (see Settings)." };
   const cfg = (host, c) => (host ? remoteDir(c) : shq(c));
@@ -1214,7 +1211,7 @@ ipcMain.handle("shelf-dir-copy", async (e, from, cwd, to, undo) => {
   const check = await sh(to, `if [ -e ${shq(dest)} ]; then echo SHELF-THERE; fi; mkdir -p ${shq(parent)} ${dstProj}`);
   if (check.code !== 0) return { error: (check.err || `Could not reach ${to || "this Mac"}.`).trim().split("\n").pop() };
   const there = check.out.includes("SHELF-THERE");
-  if (there && m[1] === "bots") return { error: `A bot's folder named ${m[2]} is already on ${to || "this Mac"}.` };
+  if (there) return { error: `A bot's folder named ${m[2]} is already on ${to || "this Mac"}.` };
   // tar from one side, through this Mac, into the other (this Mac's own tar: no macOS metadata, see TAR).
   const side = (host, cmd) => (host ? `${sshCmd(host)} ${shq(REMOTE_PATH + cmd)}` : `/bin/bash -c ${shq(cmd)}`);
   const tar = (host) => (host ? "tar" : TAR);
@@ -1724,7 +1721,6 @@ async function startTerm(owner, key, cwd, args, rows, cols, host, shell, tk = ke
   const send = (ch, ...a) => { if (!ent.owner.isDestroyed()) ent.owner.send(ch, ent.key, ...a); };
   // A missing folder is an error: starting elsewhere would make Claude look in the wrong project.
   if (shell && !host && !(cwd && fs.existsSync(cwd))) cwd = HOME; // a shell falls back to the home folder
-  if (!host && !shell && CHAT_DIR_RE.test(cwd)) try { fs.mkdirSync(cwd, { recursive: true }); } catch {} // a chat's folder
   if (!host && !fs.existsSync(cwd)) {
     send("term-data", `\x1b[31m[Folder not found on this Mac: ${cwd}]\x1b[0m\r\n`);
     setTimeout(() => send("term-exit", 1), 0);
@@ -2247,91 +2243,10 @@ ipcMain.handle("bot-md-set", async (_e, host, cwd, text) => {
   return r.code === 0 ? {} : { error: (r.err || r.out).trim().split("\n").pop() || "The host did not answer." };
 });
 
-// Chats: on the machine the sidebar shows (this Mac or a host), each in an empty folder of its own (under CHATS_DIR),
-// with --bare: no CLAUDE.md, rules, memory, hooks or plugins load. --bare does not read a claude.ai login, so it is
-// works only where Claude can sign in without one: an API key saved for it (on this Mac in the keychain, on a host in
-// a file only the user can read), or Claude set up for Bedrock, Vertex or Foundry (else it is tried, see renderer.js).
-// Chats are kept like sessions until deleted (see delete-session) or Claude's own cleanup of old conversations.
 const QUICK_DIR = path.join(HOME, ".cache", "shelf", "quick"); // an older Shelf's chats: not listed
-const CHATS_DIR = path.join(HOME, ".cache", "shelf", "chats");
-const QUICK_KEY = "shelf-anthropic-api-key"; // keychain item (service name) on this Mac
-const QUICK_KEY_FILE = "~/.cache/shelf/anthropic-key"; // on a host
-const quickKeySaved = () => {
-  try { execFileSync("security", ["find-generic-password", "-s", QUICK_KEY], { stdio: "ignore", timeout: 3000 }); return true; } catch { return false; }
-};
-// Claude set up for Bedrock, Vertex or Foundry: in Claude's settings ("env") or the login shell's environment.
-const PROVIDERS = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"];
-const on = (v) => !!v && !/^(0|false|no)$/i.test(String(v));
-let shellEnv = null;
-function thirdParty(config) {
-  for (const f of ["settings.json", "settings.local.json"]) {
-    try {
-      const env = JSON.parse(fs.readFileSync(path.join(config || expand(DEFAULT_CONFIG), f), "utf8")).env || {};
-      if (PROVIDERS.some((k) => on(env[k]))) return true;
-    } catch {}
-  }
-  if (PROVIDERS.some((k) => on(process.env[k]))) return true;
-  if (shellEnv === null) {
-    try { shellEnv = execFileSync(process.env.SHELL || "/bin/zsh", ["-ilc", "env"], { timeout: 8000, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch { shellEnv = ""; }
-  }
-  return PROVIDERS.some((k) => { const m = new RegExp(`^${k}=(.*)$`, "m").exec(shellEnv); return m && on(m[1]); });
-}
-// The same on a host, in one ssh call: is a key saved, is a provider set, and the home folder (for the chats folder).
-const PROVIDER_RE = "^CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)=(1|true|TRUE|yes)";
-const remoteQuickProbe = (config) =>
-  `c=${remoteDir(config)}; k=0; p=0; [ -s ${QUICK_KEY_FILE} ] && k=1; ` +
-  `for f in "$c/settings.json" "$c/settings.local.json"; do grep -Eq '"CLAUDE_CODE_USE_(BEDROCK|VERTEX|FOUNDRY)"[[:space:]]*:[[:space:]]*"?(1|true)' "$f" 2>/dev/null && p=1; done; ` +
-  `[ $p = 0 ] && env | grep -Eq '${PROVIDER_RE}' && p=1; ` +
-  `[ $p = 0 ] && "\${SHELL:-/bin/sh}" -ilc env 2>/dev/null | grep -Eq '${PROVIDER_RE}' && p=1; ` +
-  `mkdir -p ~/.cache/shelf/chats; echo "SHELFQ $k $p $HOME"`;
-const quickHosts = new Map(); // host -> home folder there, from quick-info
-async function quickInfo(host, panel) {
-  if (!host) {
-    try { fs.mkdirSync(CHATS_DIR, { recursive: true }); } catch {}
-    const key = quickKeySaved(), provider = thirdParty(localConfig(panel));
-    return { dir: CHATS_DIR, key, provider, bare: key || provider, helper: `security find-generic-password -s ${QUICK_KEY} -w` };
-  }
-  const r = await ssh(host, remoteQuickProbe(hostConfig(panel, host)));
-  const m = /SHELFQ (\d) (\d) (\S.*)/.exec(r.out);
-  if (!m) return { error: (r.err || r.out).trim().split("\n").pop() || "The host did not answer." };
-  quickHosts.set(host, m[3].trim());
-  const key = m[1] === "1", provider = m[2] === "1";
-  return { dir: m[3].trim() + "/.cache/shelf/chats", key, provider, bare: key || provider, helper: `cat ${QUICK_KEY_FILE}` };
-}
-// Neither a key nor a provider found (a provider can be set where Shelf cannot see it, such as inside a launcher):
-// a chat is tried, and what happened is kept here per machine and Claude folder, for Settings.
-const quickTriedKey = (host, panel) => `${host}|${host ? hostConfig(panel, host) : localConfig(panel) || ""}`;
-ipcMain.handle("quick-info", async (e, host, panelId) => {
-  const panel = panelId ? panelById(panelId) : panelOf(e);
-  const i = await quickInfo(host || "", panel);
-  return { ...i, tried: (state.quickTried || {})[quickTriedKey(host || "", panel)] };
-});
-ipcMain.handle("quick-tried", (e, host, panelId, ok) => {
-  state.quickTried = { ...(state.quickTried || {}), [quickTriedKey(host || "", panelId ? panelById(panelId) : panelOf(e))]: !!ok };
-  saveState();
-});
-// The key never goes on a command line (those show in the process list): to `security` on its input here, and on
-// a host through ssh's input into the file.
-ipcMain.handle("quick-key-set", async (_e, host, key) => {
-  key = String(key || "").trim();
-  if (!/^[A-Za-z0-9_-]{20,300}$/.test(key)) return { error: "That does not look like an API key." };
-  if (host) {
-    const r = await ssh(host, `umask 077; mkdir -p ~/.cache/shelf && cat > ${QUICK_KEY_FILE}.tmp && mv ${QUICK_KEY_FILE}.tmp ${QUICK_KEY_FILE}`, key + "\n");
-    return r.code === 0 ? { ok: true } : { error: `Could not save the key on ${host}.` };
-  }
-  try {
-    execFileSync("security", ["-i"], { input: `add-generic-password -U -a ${os.userInfo().username} -s ${QUICK_KEY} -w ${key}\n`, stdio: ["pipe", "ignore", "pipe"], timeout: 5000 });
-  } catch { return { error: "Could not save the key in the keychain." }; }
-  return { ok: quickKeySaved() };
-});
-ipcMain.handle("quick-key-remove", async (_e, host) => {
-  if (host) { await ssh(host, `rm -f ${QUICK_KEY_FILE}`); return { ok: true }; }
-  try { execFileSync("security", ["delete-generic-password", "-s", QUICK_KEY], { stdio: "ignore", timeout: 3000 }); } catch {}
-  return { ok: !quickKeySaved() };
-});
-// Delete a session or chat for good: its conversation (in whichever project folder), Claude's other files for it (file
+// Delete a session for good: its conversation (in whichever project folder), Claude's other files for it (file
 // history, session environment, to-dos), its lines in Claude's prompt history (and pasted text only they used), and
-// for a chat its folder. One script, run here and on hosts: python3 - <config> <session> [<chat folder>].
+// for a bot its folder. One script, run here and on hosts: python3 - <config> <session> [<bot folder>].
 const DELETE_SESSION = `
 import glob, json, os, re, shutil, sys
 cfg, sid = os.path.expanduser(sys.argv[1]), sys.argv[2]
@@ -2347,7 +2262,7 @@ for p in glob.glob(os.path.join(cfg, "projects", "*", sid + ".jsonl")) + glob.gl
     rm(p)
     d = os.path.dirname(p)
     if chat and not os.listdir(d):
-        os.rmdir(d)  # a chat's project folder, now empty
+        os.rmdir(d)  # its project folder, now empty
 for p in [os.path.join(cfg, "file-history", sid), os.path.join(cfg, "session-env", sid)] + glob.glob(os.path.join(cfg, "todos", sid + "*")):
     rm(p)
 hist = os.path.join(cfg, "history.jsonl")
@@ -2370,10 +2285,6 @@ try:
                 os.remove(p)
 except OSError:
     pass
-# A chat's folder, unless another conversation still uses it (the one after a /clear).
-if chat and re.search(r"/\\.cache/shelf/chats/[0-9a-f-]{36}$", chat) and not any(
-        glob.glob(os.path.join(cfg, "projects", re.sub(r"[^A-Za-z0-9-]", "-", d), "*.jsonl")) for d in {chat, os.path.realpath(chat)}):
-    rm(chat)
 # A bot: its folder, and everything Claude keeps for that folder (its memory, and the conversations before a /clear).
 if chat and re.search(r"/\\.cache/shelf/bots/[a-z0-9][a-z0-9-]{0,59}$", chat):
     for d in {chat, os.path.realpath(chat)}:
@@ -2385,40 +2296,9 @@ if chat and re.search(r"/\\.cache/shelf/bots/[a-z0-9][a-z0-9-]{0,59}$", chat):
         rm(proj)
     rm(chat)
 `;
-// Chat folders whose conversation is gone (deleted elsewhere, or Claude's cleanup of old conversations). Chats that
-// run are left alone.
-const CHAT_ORPHANS = `
-import glob, json, os, re, shutil, sys
-base = os.path.expanduser(sys.argv[1])
-cfgs = [os.path.expanduser(c) for c in sys.argv[2:]]  # every config that may use these chats
-name = lambda p: re.sub(r"[^A-Za-z0-9-]", "-", p)
-running = set()
-for cfg in cfgs:
-    for f in glob.glob(os.path.join(cfg, "sessions", "*.json")):
-        try:
-            d = json.load(open(f))
-            os.kill(int(d["pid"]), 0)
-            running.add(os.path.realpath(d.get("cwd") or ""))
-        except Exception:
-            pass
-if os.path.isdir(base):
-    for n in os.listdir(base):
-        p = os.path.join(base, n)
-        if os.path.realpath(p) in running:
-            continue
-        if re.match(r"^[0-9a-f-]{36}$", n) and os.path.isdir(p):
-            # Any conversation of the folder, in any config (after a /clear it has others than the first one).
-            projs = [os.path.join(cfg, "projects", name(q)) for cfg in cfgs for q in {p, os.path.realpath(p)}]
-            if any(glob.glob(os.path.join(d, "*.jsonl")) for d in projs):
-                continue
-            for d in projs:
-                shutil.rmtree(d, ignore_errors=True)
-        shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
-`;
-const CHAT_DIR_RE = /\/\.cache\/shelf\/chats\/[0-9a-f-]{36}$/;
 async function deleteSession(host, sid, config, chatDir) {
   if (!isSessionId(sid)) return;
-  const dir = chatDir && (CHAT_DIR_RE.test(chatDir) || BOT_DIR_RE.test(chatDir)) ? chatDir : "";
+  const dir = chatDir && BOT_DIR_RE.test(chatDir) ? chatDir : "";
   if (host) return ssh(host, `python3 - ${shq(config)} ${sid}${dir ? " " + shq(dir) : ""}`, DELETE_SESSION);
   try { execFileSync("python3", ["-", config, sid, ...(dir ? [dir] : [])], { input: DELETE_SESSION, stdio: ["pipe", "ignore", "ignore"], timeout: 15000 }); } catch {}
 }
@@ -2439,17 +2319,6 @@ function forgetSession(id) {
   state.pins = state.pins.filter((x) => x !== id);
   state.archived = state.archived.filter((x) => x !== id);
 }
-async function chatOrphans(host) {
-  if (host) {
-    const cs = [...new Set(state.panels.filter((p) => hostsOf(p).includes(host)).map((p) => hostConfig(p, host)))];
-    if (cs.length) await ssh(host, `python3 - ~/.cache/shelf/chats ${cs.map(shq).join(" ")}`, CHAT_ORPHANS);
-    return;
-  }
-  const cs = [...new Set(state.panels.map(localConfig).filter(Boolean))];
-  if (!cs.length) return;
-  try { execFileSync("python3", ["-", CHATS_DIR, ...cs], { input: CHAT_ORPHANS, stdio: ["pipe", "ignore", "ignore"], timeout: 15000 }); } catch {}
-}
-app.whenReady().then(() => chatOrphans("")); // on a host: at its first listing (see remoteList)
 // Claude's fullscreen rendering (Settings): used when a session starts.
 ipcMain.handle("fullscreen-get", () => !!state.fullscreenMode);
 ipcMain.handle("scroll-speed-get", () => scrollSpeed());
@@ -4371,7 +4240,7 @@ function phoneConn(ws) {
     const listed = new Set(sessions.map((s) => s.id));
     for (const [id, x] of phoneMade) if (listed.has(id) || Date.now() - x.at > 86400000) phoneMade.delete(id);
     const made = [...phoneMade].filter(([id, x]) => x.row.panel === p.id && (x.row.host || "") === host && live[id]).map(([id, x]) => ({
-      id, title: x.row.title, cwd: x.row.cwd, mtime: x.at, chat: !!x.row.chat || CHAT_DIR_RE.test(x.row.cwd || ""), bot: BOT_DIR_RE.test(x.row.cwd || ""),
+      id, title: x.row.title, cwd: x.row.cwd, mtime: x.at, bot: BOT_DIR_RE.test(x.row.cwd || ""),
       status: STATUS[live[id].status] || (live[id].status ? "working" : "idle"), bg: false, lastReply: 0, pinned: false, pinOrder: -1, keep: !!state.keepAlive[id] }));
     const out = sessions.filter((s) => !s.archived).map((s) => {
       const l = live[s.id];
@@ -4396,8 +4265,7 @@ function phoneConn(ws) {
         if (status === "idle" && work) status = "background";
         bg = status === "done" && work;
       }
-      return { id: s.id, title: s.title, cwd: s.cwd, mtime: s.mtime, chat: !!s.chat || CHAT_DIR_RE.test(s.cwd || ""),
-        bot: !!s.bot || BOT_DIR_RE.test(s.cwd || ""), status, bg, lastReply: l?.lastReply || 0,
+      return { id: s.id, title: s.title, cwd: s.cwd, mtime: s.mtime, bot: !!s.bot || BOT_DIR_RE.test(s.cwd || ""), status, bg, lastReply: l?.lastReply || 0,
         pinned: !!s.pinned, pinOrder: s.pinned ? s.pinOrder : -1, keep: !!state.keepAlive[s.id] };
     }).concat(made).sort((a, b) => (b.pinned - a.pinned) || (!!b.status - !!a.status) || b.mtime - a.mtime).slice(0, 150); // pinned and running ones first, then the newest
     c.left = null;
@@ -4405,7 +4273,7 @@ function phoneConn(ws) {
     if (c.viewing && !rows.has(c.viewing) && c.rows.has(c.viewing)) rows.set(c.viewing, c.rows.get(c.viewing)); // (a new one: listed after its first message)
     c.rows = rows;
     c.listed = { panel: p.id, host }; // (the list the page shows: read again for a conversation, see talk)
-    reply({ termFont: termFont(), sessions: out.map(({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, chat, bot }) => ({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, chat, bot })) });
+    reply({ termFont: termFont(), sessions: out.map(({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, bot }) => ({ id, title, cwd, mtime, status, bg, pinned, pinOrder, keep, bot })) });
   };
   // Open a session of the last list (its folder comes from that list, not from the phone).
   const open = async (m) => {
@@ -4429,12 +4297,7 @@ function phoneConn(ws) {
     if (!tmux && terms.has(id)) return fail("A Shelf window shows this session, and tmux is not installed there. Install tmux to see it here too.");
     // One that the phone starts keeps running when the phone goes away (its screen locks, the tunnel drops).
     if (tmux && !row.status && !state.keepAlive[id]) { state.keepAlive[id] = true; saveState(); }
-    let args = ["--resume", sid];
-    if (row.chat) { // a chat: again with --bare (see chatArgs in renderer.js)
-      const info = await quickInfo(host || "", p);
-      if (info.error) return fail(`Could not reach ${host}: ${info.error}`);
-      args = [...args, "--bare", ...(info.key ? ["--settings", JSON.stringify({ apiKeyHelper: info.helper })] : [])];
-    }
+    const args = ["--resume", sid];
     if (c.owner !== owner) return; // closed, or another one opened, meanwhile
     const n = (v, lo, hi, d) => { const x = Math.round(Number(v)); return x >= lo && x <= hi ? x : d; };
     await startTerm(owner, id, row.cwd, args, n(m.rows, 5, 300, 40), n(m.cols, 20, 500, 80), host || undefined, false, tk);
@@ -4604,7 +4467,7 @@ function phoneConn(ws) {
       if (m.op === "delete") { // (as Delete in the Mac's sidebar: its conversation removed for good)
         const p = panelById(row.panel), config = host ? hostConfig(p, host) : localConfig(p);
         if (!config) return { error: "This workspace has no Claude folder here." };
-        await deleteSession(host || "", sid, config, row.chat || row.bot ? row.cwd : "");
+        await deleteSession(host || "", sid, config, row.bot ? row.cwd : "");
         forgetSession(id);
         c.rows.delete(id);
       }
@@ -4628,8 +4491,8 @@ function phoneConn(ws) {
     const r = await claudeOnce({ panel: panelById(row.panel) }, row.cwd, row.host || "", `--resume ${shq(sid)} ${shq("/rename " + name)}`);
     if (r.code === 0 && /renamed/i.test(r.out)) { delete state.names[row.id]; delete state.nameCustom[row.id]; saveState(); }
   };
-  // ＋ New on the phone: a session in a folder of the list, a chat, or a bot (its name and job), on the machine the
-  // list shows; started as in a window (see startNew, openChat and the bot form in renderer.js), and kept running
+  // ＋ New on the phone: a session in a folder of the list, or a bot (its name and job), on the machine the
+  // list shows; started as in a window (see startNew and the bot form in renderer.js), and kept running
   // where tmux is (as one the phone opens). { t: "new", id, title } goes back first, then its terminal.
   const create = async (m) => {
     const making = c.making = {}; // (a session opened, the page's ← or another ＋ New meanwhile, see stop: this one is dropped)
@@ -4638,13 +4501,7 @@ function phoneConn(ws) {
     if (host && !hostsOf(p).includes(host)) return say({ t: "new", error: "This host is not in the workspace." });
     const sid = crypto.randomUUID(), id = host ? `${host}::${sid}` : sid, args = ["--session-id", sid];
     let cwd, title;
-    if (m.kind === "chat") {
-      const info = await quickInfo(host, p);
-      if (info.error) return say({ t: "new", error: info.error });
-      cwd = info.dir + "/" + sid;
-      args.push("--bare", ...(info.key ? ["--settings", JSON.stringify({ apiKeyHelper: info.helper })] : []));
-      title = "New chat";
-    } else if (m.kind === "bot") {
+    if (m.kind === "bot") {
       const made = await botCreate(host, sid, { name: m.name, job: m.job });
       if (made.error) return say({ t: "new", error: made.error });
       cwd = made.dir;
@@ -4661,7 +4518,7 @@ function phoneConn(ws) {
     c.owner = owner;
     c.viewing = id;
     c.host = host;
-    c.rows.set(id, { id, title, cwd, host, panel: p.id, chat: m.kind === "chat", status: "working" }); // (opened again from it after a drop)
+    c.rows.set(id, { id, title, cwd, host, panel: p.id, status: "working" }); // (opened again from it after a drop)
     phoneMade.set(id, { row: c.rows.get(id), at: Date.now() }); // (and from a page that connects again: see list)
     if (host ? phoneHostTmux.get(host) !== false : !!LOCAL_TMUX) { state.keepAlive[id] = true; saveState(); }
     say({ t: "new", id, title });
@@ -5404,7 +5261,6 @@ const template = () => [
     submenu: [
       { label: "New Session", accelerator: "CmdOrCtrl+N", click: menuSend("new") },
       { label: "New Bot", accelerator: "CmdOrCtrl+Alt+B", click: menuSend("bot") },
-      { label: "New Chat", accelerator: "CmdOrCtrl+Alt+N", click: menuSend("chat") },
       { type: "separator" },
       // Always another window, also of a workspace open already (each window: its own sessions on screen).
       { label: "New Window", submenu: state.panels.map((p) => ({ label: p.name || "Default", click: () => createWindow(p.id, true) })) },
@@ -5432,7 +5288,6 @@ const template = () => [
     submenu: [
       { label: "Show Sessions", accelerator: "CmdOrCtrl+1", click: menuSend("view-code") },
       { label: "Show Bots", accelerator: "CmdOrCtrl+2", click: menuSend("view-bot") },
-      { label: "Show Chats", accelerator: "CmdOrCtrl+3", click: menuSend("view-chat") },
       { type: "separator" },
       { label: "Show or Hide Sidebar", accelerator: "CmdOrCtrl+\\", click: menuSend("sidebar") },
       { label: "Show or Hide Changes", accelerator: "CmdOrCtrl+Shift+D", click: menuSend("changes") },

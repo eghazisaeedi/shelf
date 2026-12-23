@@ -18,7 +18,6 @@ Key symbols: ⌘ is Command, ⌥ is Option, ⇧ is Shift, and ⌃ is Control.
 - [The new-session page](#the-new-session-page)
 - [Split view](#split-view)
 - [Bots](#bots)
-- [Chats](#chats)
 - [The session terminal](#the-session-terminal)
 - [The Terminal panel](#the-terminal-panel)
 - [The Changes panel](#the-changes-panel)
@@ -54,7 +53,7 @@ Key symbols: ⌘ is Command, ⌥ is Option, ⇧ is Shift, and ⌃ is Control.
 
 The window has these parts:
 
-- **Sidebar** (left): the list of sessions, bots, or chats of one host.
+- **Sidebar** (left): the list of sessions or bots of one host.
 - **Top bar**: the name and the folder of the open session, and the **Terminal** and **Changes** buttons.
 - **Primary area**: the terminal of the open session, the new-session page, or the Cockpit.
 - **Right panel**: the Terminal panel, the Changes panel, or the file panel.
@@ -62,7 +61,7 @@ The window has these parts:
 ### The sidebar
 
 - **New** opens the new-session page.
-- The 3 buttons adjacent to **New** set the view: sessions (⌘1), bots (⌘2), or chats (⌘3).
+- The 2 buttons adjacent to **New** set the view: sessions (⌘1) or bots (⌘2).
   A dot on a button shows that a different view has an item for you.
 - **⌕** (⌘K) opens the search window.
 - The workspace button at the top shows the list of workspaces.
@@ -175,7 +174,7 @@ You can continue a session on a different computer.
 - Shelf copies only the conversation. The folder on the other computer must contain the same project files.
 - The copy is a new session with a new ID. The initial session does not change.
 - In the Cockpit, you can also drag a session onto a host.
-- A bot or a chat moves after you confirm, without a folder question. Its folder (for a bot: its instructions, settings, and files) and its memory go to the same place on the other computer. A bot cannot move to a computer that already has a bot with the same name.
+- A bot moves after you confirm, without a folder question. Its folder (its instructions, settings, and files) and its memory go to the same place on the other computer. A bot cannot move to a computer that already has a bot with the same name.
 
 ### Archive and delete
 
@@ -233,16 +232,6 @@ To make a bot:
 - To change the instructions, select **Edit instructions…** in the session menu.
   The sections are **Job**, **Works in**, **Done means**, **Limits**, and **Contacts**.
 - A bot does not have the **Pin**, **Archive**, and **Continue on** actions. To move a bot to another computer, drag it onto a host in the Cockpit.
-
-## Chats
-
-A chat is a Claude that does not load your setup: no `CLAUDE.md`, rules, memory, hooks, or plugins.
-Each chat runs in a different empty folder. Use a chat for a short question.
-
-- To start a chat, push ⌘3 and click **New**, or push ⌥⌘N.
-- A chat runs on the host that the sidebar shows.
-- Shelf keeps a chat until you delete it.
-- If a chat cannot log in, add an API key for chats in **Settings**. With Bedrock, a key is not necessary.
 
 ## The session terminal
 
@@ -308,7 +297,7 @@ The Changes panel shows the changes in the git repositories of the session folde
 - Each repository has one section. Each file shows the text before the change on the left and the new text on the right.
 - The arrows in the panel go to the difference before and the next difference.
 - **↻** reads the changes again.
-- The panel is available for sessions only, not for bots and chats.
+- The panel is available for sessions only, not for bots.
 
 ## The file panel
 
@@ -378,7 +367,6 @@ Each workspace has these settings for This Mac and for each host:
 | Claude config folder | The folder of the Claude account. |
 | New sessions start in | The folder that the new-session page shows first. Empty: the home folder. |
 | Claude command | The command that Shelf runs to start Claude. Empty: `claude`. |
-| Chat | An API key for chats (optional). |
 
 - To open a workspace, click the workspace name at the top of the sidebar and select it, or push ⌥⌘1 to ⌥⌘5.
 - To open a second window of a workspace, select **File > New Window**.
@@ -414,9 +402,9 @@ The page on the phone has these parts:
 
 | Part | Function |
 |---|---|
-| **＋ New** | At the top. With **Sessions** chosen: pick one of your project folders, and a new session opens there. With **Chats**: a new chat opens. With **Bots**: type its name and what it does, then touch **Create**. |
+| **＋ New** | At the top. With **Sessions** chosen: pick one of your project folders, and a new session opens there. With **Bots**: type its name and what it does, then touch **Create**. |
 | Session menu | Touch and hold a session in the list: **Keep running** (✓ when on), **Pin** or **Unpin**, **Rename**, **Stop session** (for one that runs), and **Delete…** (after you confirm, its conversation is removed for good, as on the Mac). |
-| Kind icons | At the top, as in the sidebar: **Sessions** (>_), **Bots**, and **Chats**. The list shows that kind. |
+| Kind icons | At the top, as in the sidebar: **Sessions** (>_) and **Bots**. The list shows that kind. |
 | Session list | As the sidebar: **Active** (the sessions that run), **Pinned**, and **Projects** (touch a folder to show or hide its sessions, or its **＋** to start a new session in it). Each session has its status dot, and **∞** if it keeps running. Touch a session to open it. |
 | Update (↑) | At the top, only when a newer Shelf is in its GitHub release. Touch it, then confirm: Shelf installs the update where it runs and starts again, and the phone connects again. Shelf that runs from a source folder does not show it. |
 | Talk (wave) | At the top, only when **Talk** is on in **Settings**. Touch it to start a conversation in speech with Shelf. Touch it again to stop. Refer to [Talk](#talk). |
@@ -564,7 +552,6 @@ To update Shelf on the computer, run `shelf-server update`. Shelf gets the updat
 ## The Cockpit
 
 The Cockpit is a graph of the workspace. It shows each host, each live session and bot, their scheduled jobs, and their sub-agents.
-It does not show chats.
 
 To open the Cockpit, click the Cockpit button in the sidebar or in the top bar. Click the button again to go back.
 
@@ -678,8 +665,7 @@ To open **Settings**, select **Shelf > Settings** or push ⌘,.
 |---|---|
 | ⌘N | New session |
 | ⌥⌘B | New bot |
-| ⌥⌘N | New chat |
-| ⌘1, ⌘2, ⌘3 | Show sessions, bots, or chats |
+| ⌘1, ⌘2 | Show sessions or bots |
 | ⌘K | Search |
 | ⌘\\ | Show or hide the sidebar |
 | ⌘T | Terminal panel (a new tab if the panel is open) |
@@ -779,7 +765,6 @@ Tell the user the text before you send it.
 | Status of each Claude that runs | `<config folder>/sessions/<process ID>.json` |
 | Scheduled jobs that stay | `.claude/scheduled_tasks.json` in the project folder or in the config folder |
 | Bot folders | `~/.cache/shelf/bots/<name>` |
-| Chat folders | `~/.cache/shelf/chats/<session ID>` |
 | Files that you drag onto a session on a host | `~/.cache/shelf/uploads` on the host (deleted after 30 days) |
 
 Claude does not document the status files. A Claude update can change them.

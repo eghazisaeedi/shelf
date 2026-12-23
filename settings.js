@@ -56,7 +56,6 @@ function render() {
     lc.title = CMD_TIP;
     macCmd.append(el("span", "s-label", "Claude command"), lc);
     card.append(macCmd);
-    if (p.local) card.append(quickRow(p, ""));
 
     // Each host as a block shaped like This Mac: a label for each field, and the fields in one column.
     const labeled = (label, field) => { const r = el("div", "s-row"); r.append(el("span", "s-label", label), field); return r; };
@@ -76,7 +75,6 @@ function render() {
       hc.oninput = () => (h.cmd = hc.value);
       hc.title = CMD_TIP;
       card.append(labeled("SSH host", host), labeled("Claude config folder", cfg), labeled("New sessions start in", st), labeled("Claude command", hc));
-      if (h.host) card.append(quickRow(p, h.host));
     });
     card.append(button("＋ Add host", () => { p.hosts.push({ host: "", config: "~/.claude" }); render(); }));
     box.append(card);
@@ -131,42 +129,6 @@ $("folders-start").onchange = async () => {
   showFolderView();
 };
 window.api.onFolderView((v) => { fview = v; showFolderView(); });
-// Chats on a machine (this Mac: host ""): with a key saved for it, or Claude there set up for Bedrock,
-// Vertex or Foundry (see quick-info in main.js). A host's key is the host's: the same in every workspace with it.
-const quickState = new Map(); // "<panel id>|<host>" -> its quick-info (a promise)
-function quickRow(p, host) {
-  const row = el("div", "s-row");
-  const status = el("span", "s-quick-status");
-  const key = input("", "API key (optional)", "s-key");
-  key.type = "password";
-  key.autocomplete = "off";
-  const save = button("Save", async () => {
-    const r = await window.api.quickKeySet(host, key.value);
-    if (r.error) { status.textContent = r.error; status.className = "s-quick-status"; return; }
-    for (const k of [...quickState.keys()]) if (k.endsWith("|" + host)) quickState.delete(k); // shared by workspaces
-    render();
-  });
-  const remove = button("Remove", async () => {
-    await window.api.quickKeyRemove(host);
-    for (const k of [...quickState.keys()]) if (k.endsWith("|" + host)) quickState.delete(k);
-    render();
-  }, "s-danger");
-  row.append(el("span", "s-label", "Chat"), key, save, remove, status);
-  const show = (i) => {
-    remove.classList.toggle("hidden", !i?.key);
-    key.placeholder = i?.key ? "Key saved" : "API key (optional)";
-    status.className = "s-quick-status" + (i?.bare ? " ok" : "");
-    status.className = "s-quick-status" + (i?.bare || i?.tried ? " ok" : "");
-    // Only what works; the key is optional (without one, a chat is tried).
-    status.textContent = !i || i.error ? "" : i.key ? "✓ key saved" : i.provider ? "✓ Bedrock: no key needed"
-      : i.tried === true ? "✓ signed in last time" : "";
-  };
-  const id = `${p.id}|${host}`;
-  if (!quickState.has(id)) quickState.set(id, window.api.quickInfo(host, p.id));
-  quickState.get(id).then((i) => { if (row.isConnected) show(i); });
-  return row;
-}
-
 $("fullscreen").onchange = async () => {
   $("fullscreen").checked = await window.api.fullscreenSet($("fullscreen").checked);
   $("speed-row").classList.toggle("hidden", !$("fullscreen").checked); // the speed is Claude's, in fullscreen only

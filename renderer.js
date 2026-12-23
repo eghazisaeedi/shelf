@@ -13,10 +13,10 @@ let hosts = []; // remote SSH hosts
 const remote = new Map(); // host -> { sessions, error, busy }
 const extStatus = new Map(); // last status shown for sessions running outside the app
 let activeId = null;
-let homeKind = "session"; // what the new-session page makes: "session", "chat" or "bot" (see goHome)
-let viewMode = "code"; // the sidebar shows sessions ("code"), chats ("chat") or bots ("bot"); see setView
+let homeKind = "session"; // what the new-session page makes: "session" or "bot" (see goHome)
+let viewMode = "code"; // the sidebar shows sessions ("code") or bots ("bot"); see setView
 const viewKind = () => (viewMode === "code" ? "session" : viewMode); // what the view's new page makes
-const viewOf = (s) => (s.chat ? "chat" : s.bot ? "bot" : "code");
+const viewOf = (s) => (s.bot ? "bot" : "code");
 // Sessions on screen together, split like tmux: a tree whose leaves are sessions ({ id }) and whose other nodes
 // split their area left to right ("row") or top to bottom ("col"), with the share of each part (sizes, adding up
 // to 1). split lists the leaves; both are empty with one session at a time.
@@ -108,8 +108,6 @@ const terms = new Map(); // id -> { term, fit, el, alive, cwd }
 
 const baseName = (p) => p.split("/").filter(Boolean).pop() || p;
 const remoteSessions = () => [...remote.values()].flatMap((r) => r.sessions || []);
-// A chat runs in a folder of its own under ~/.cache/shelf/chats (see quick-info in main.js), here or on a host.
-const CHAT_PATH = /\/\.cache\/shelf\/chats\/[0-9a-f-]{36}$/;
 const BOT_PATH = /\/\.cache\/shelf\/bots\/[a-z0-9][a-z0-9-]{0,59}$/; // a bot's folder (see bot-create in main.js)
 // Sessions being deleted: left out of every list from the moment you confirm (else, once off screen, one still listed
 // came back in Active until the next listing). A minute on, its files are gone, so no listing has it.
@@ -117,7 +115,7 @@ const deleting = new Map(); // id -> when
 const allSessions = () => {
   for (const [k, at] of deleting) if (Date.now() - at > 60000) deleting.delete(k);
   const known = [...sessions, ...remoteSessions()].filter((s) => !deleting.has(s.id));
-  for (const s of known) { if (CHAT_PATH.test(s.cwd)) s.chat = true; if (BOT_PATH.test(s.cwd)) s.bot = true; }
+  for (const s of known) if (BOT_PATH.test(s.cwd)) s.bot = true;
   return [...pending.filter((p) => !deleting.has(p.id) && !known.some((s) => s.id === p.id)), ...known];
 };
 const sidOf = (s) => s.sid || s.id; // Claude's session ID (remote keys are "<host>::<id>")
@@ -141,83 +139,8 @@ async function refresh() {
   renderHeader();
 }
 
-// Chats: questions on the side, with nothing from your setup (Claude runs with --bare: no CLAUDE.md, rules, memory,
-// hooks or plugins), each in an empty folder of its own, on the machine the sidebar shows. They have their own
-// sidebar view (see setView) and are kept like sessions until deleted (or Claude's own cleanup of old conversations).
-async function chatInfo(host) {
-  const info = await window.api.quickInfo(host, panel.id);
-  if (info.error) { alert(`Could not reach ${hostLabel(host)}:\n${info.error}`); return null; }
-  return info;
-}
-// --bare; a saved key reaches Claude through apiKeyHelper (read there, never passed on a command line).
-const chatArgs = (base, info) => [...base, "--bare", ...(info.key ? ["--settings", JSON.stringify({ apiKeyHelper: info.helper })] : [])];
-async function openChat(prompt = "") {
-  const host = conn;
-  const info = await chatInfo(host);
-  if (!info) return;
-  const sid = await window.api.newId();
-  const id = host ? `${host}::${sid}` : sid;
-  const cwd = info.dir + "/" + sid;
-  // Without a key or a provider found, it is tried: a provider can be set where Shelf cannot see it (a launcher).
-  if (!info.bare) chatTrials.set(id, { id, host, at: Date.now() }); // (one each: a second chat started meanwhile is tried apart)
-  pending.push({ id, cwd, title: prompt ? prompt.split(/\s+/).join(" ") : "New chat", mtime: Date.now(), pinned: false, archived: false, chat: true,
-    ...(host ? { host, sid, label: hostLabel(host) } : {}) });
-  const args = chatArgs(["--session-id", sid], info);
-  if (prompt) args.push("--", prompt);
-  $("prompt").value = "";
-  fitPrompt();
-  $("session").classList.remove("hidden");
-  $("home").classList.add("hidden");
-  if (split.length) { const f = findLeaf(activeId); if (f) { f.node.id = id; setLayout(layout); } else setLayout(null); }
-  homeSplit = null; // the new-session page is left: its split does not come back later
-  activeId = id;
-  makeTerm(id, cwd, host);
-  if (prompt) terms.get(id).firstPrompt = prompt;
-  showTerm(id);
-  renderList();
-  await startTerm(id, args);
-  renderHeader();
-}
-// Resume a session, or a chat (again with --bare).
-async function resume(id) {
-  const s = findSession(id), sid = id.split("::").pop();
-  if (!s?.chat) return startTerm(id, ["--resume", sid]);
-  const info = await chatInfo(s.host || "");
-  if (info) return startTerm(id, chatArgs(["--resume", sid], info));
-}
-// A tried chat that could not sign in: deleted at once, and the user told why.
-const CHAT_NO_LOGIN = /Not logged in|Please run \/login|Select login method|Invalid API key|Could not resolve authentication/;
-const chatTrials = new Map(); // chat id -> { id, host, at } while a chat started without a key or provider found is on trial
-function chatOutput(id) {
-  const chatTrial = chatTrials.get(id);
-  if (!chatTrial || chatTrial.failed) return;
-  // The screen's text: Claude moves the cursor instead of writing spaces, so its output has no "Not logged in".
-  const b = terms.get(id)?.term.buffer.active;
-  let screen = "";
-  if (b) for (let i = Math.max(0, b.length - 60); i < b.length; i++) screen += (b.getLine(i)?.translateToString(true) || "") + "\n";
-  if (CHAT_NO_LOGIN.test(screen)) {
-    chatTrial.failed = true;
-    window.api.termKill(id);
-  } else if (Date.now() - chatTrial.at > 20000) { // signed in: it works on this machine
-    window.api.quickTried(chatTrial.host, panel.id, true);
-    chatTrials.delete(id);
-  }
-}
-// The terminal of a chat on trial ended: if it could not sign in, nothing of it is kept.
-function chatTrialEnded(id) {
-  const t = terms.get(id), failed = chatTrials.get(id).failed;
-  window.api.quickTried(t.host || "", panel.id, !failed);
-  chatTrials.delete(id);
-  if (!failed) return false;
-  const s = findSession(id) || { id, host: t.host, sid: id.split("::").pop(), cwd: t.cwd, chat: true, title: "" };
-  removeSession(s);
-  setTimeout(() => {
-    if (confirm(`Chat couldn't sign in on ${t.host ? hostLabel(t.host) : "this Mac"}.\n\nIt runs without your claude.ai login, so it needs an API key, ` +
-      "or Claude there set up for Bedrock, Vertex or Foundry.\n\nOpen Settings to add a key?")) window.api.openSettings();
-  }, 100);
-  return true;
-}
-// Delete a session or chat for good: stop it if it runs, then remove its conversation and Claude's other files for it.
+const resume = (id) => startTerm(id, ["--resume", id.split("::").pop()]);
+// Delete a session for good: stop it if it runs, then remove its conversation and Claude's other files for it.
 async function deleteSession(s) {
   if (!confirm(s.bot ? `Delete the bot "${s.title}"?\n\nIts conversations, folder, files and memory are removed for good.`
     : `Delete "${s.title}"?\n\nIts conversation is removed for good.`)) return;
@@ -232,7 +155,7 @@ async function removeSession(s, again = true) { // again: list the sessions agai
     window.api.termKill(s.id);
     for (let i = 0; i < 30 && t.alive; i++) await new Promise((r) => setTimeout(r, 100));
   }
-  await window.api.deleteSession(s.host || "", s.id, s.chat || s.bot ? s.cwd : "");
+  await window.api.deleteSession(s.host || "", s.id, s.bot ? s.cwd : "");
   pending = pending.filter((p) => p.id !== s.id);
   activeOrder = activeOrder.filter((x) => x !== s.id);
   const onScreen = split.includes(s.id), others = split.filter((k) => k !== s.id); // (read before removeLeaf empties it)
@@ -241,7 +164,7 @@ async function removeSession(s, again = true) { // again: list the sessions agai
   if (activeId === s.id) {
     activeId = null;
     const back = others.find((k) => findSession(k)); // side by side: the others stay; alone: the new-session page
-    if (back) openSession(back); else goHome(null, null, false, s.chat ? "chat" : s.bot ? "bot" : "session");
+    if (back) openSession(back); else goHome(null, null, false, s.bot ? "bot" : "session");
   } else if (onScreen && activeId) openSession(activeId); // the panes left are laid out again
   if (s.host) remote.get(s.host)?.sessions && (remote.get(s.host).sessions = remote.get(s.host).sessions.filter((x) => x.id !== s.id));
   if (again) await refresh();
@@ -255,19 +178,19 @@ async function deleteFolder(items, name) {
   for (const s of items) await removeSession(s, false);
   await refresh();
 }
-// The sidebar's view: sessions, bots or chats. Remembered per workspace and connection (this Mac or a host).
-// Switching also switches what is on screen: to the session, bot or chat last open in that view, or its new page.
-const lastInViews = new Map(); // connection -> { code, chat, bot }: the one last open in each view there
-const lastInView = () => lastInViews.get(conn) || lastInViews.set(conn, { code: null, chat: null, bot: null }).get(conn);
+// The sidebar's view: sessions or bots. Remembered per workspace and connection (this Mac or a host).
+// Switching also switches what is on screen: to the session or bot last open in that view, or its new page.
+const lastInViews = new Map(); // connection -> { code, bot }: the one last open in each view there
+const lastInView = () => lastInViews.get(conn) || lastInViews.set(conn, { code: null, bot: null }).get(conn);
 const viewKey = (c = conn, w) => winKey(`view:${panel.id}:${c}`, w);
 function loadView() { // this connection's view (this Mac's was saved per workspace before)
   let v = null;
   try { v = localStorage.getItem(viewKey()) ?? localStorage.getItem(viewKey(conn, 1)) ?? (conn ? null : localStorage.getItem("view:" + panel.id)); } catch {}
-  viewMode = ["chat", "bot"].includes(v) ? v : "code";
+  viewMode = v === "bot" ? v : "code";
 }
 function setView(mode, follow = true) {
   const was = viewMode;
-  viewMode = ["chat", "bot"].includes(mode) ? mode : "code";
+  viewMode = mode === "bot" ? mode : "code";
   try { localStorage.setItem(viewKey(), viewMode); } catch {}
   const cur = activeId && findSession(activeId);
   if (cur && inConn(cur)) lastInView()[viewOf(cur)] = activeId; // (while switching connection, the one left is not)
@@ -282,7 +205,7 @@ function renderModes() {
   // On the other views: a dot when one of their sessions here has something for you, as the connection picker's
   // for the other connections (sand: needs input, else blue: finished).
   const st = (m) => allSessions().filter((x) => !x.archived && inConn(x) && viewOf(x) === m).map((x) => statusOf(x.id));
-  for (const m of ["code", "chat", "bot"]) {
+  for (const m of ["code", "bot"]) {
     const b = $("mode-" + m), sts = viewMode === m ? [] : st(m);
     const need = sts.includes("input") ? "input" : sts.includes("done") ? "done" : null;
     b.classList.toggle("on", viewMode === m);
@@ -291,7 +214,7 @@ function renderModes() {
     if (!dot) { dot = el("span", "conn-dot"); b.append(dot); }
     dot.className = "conn-dot mode-dot " + need;
   }
-  $("new-btn").title = viewMode === "chat" ? "New chat (⌥⌘N)" : viewMode === "bot" ? "New bot (⌥⌘B)"
+  $("new-btn").title = viewMode === "bot" ? "New bot (⌥⌘B)"
     : "New session (⌘N)\n⌘-click: open beside · ⌥⌘-click: open below";
 }
 
@@ -383,12 +306,12 @@ function searchContent(q) {
     }
   }, 350);
 }
-const nameMatch = (s, q) => (s.title + (s.chat || s.bot ? "" : " " + s.cwd)).toLowerCase().includes(q);
+const nameMatch = (s, q) => (s.title + (s.bot ? "" : " " + s.cwd)).toLowerCase().includes(q);
 const inConversation = (c, q) => {
   const h = contentHits.get(c);
   if (!h || h.q !== q) return [];
   return allSessions().filter((s) => (s.host || "") === c && h.ids.has(s.id) && viewOf(s) === viewMode && !nameMatch(s, q)
-    && (s.chat || s.bot || s.archived === showArchived)).sort((a, b) => b.mtime - a.mtime);
+    && (s.bot || s.archived === showArchived)).sort((a, b) => b.mtime - a.mtime);
 };
 // While you search: the matches on the other connections too (this Mac and each host), after this one's, under the
 // name of each. One opened from there switches the sidebar to its connection.
@@ -397,11 +320,11 @@ function searchOtherHosts(list, q) {
   const here = inConversation(conn, q);
   if (here.length) {
     list.append(el("div", "group-head section", "In conversation"));
-    for (const s of here.slice(0, 50)) list.append(row(s, false, !s.chat && !s.bot));
+    for (const s of here.slice(0, 50)) list.append(row(s, false, !s.bot));
   }
   let sep = false;
   for (const c of conns().filter((x) => x !== conn)) {
-    const named = allSessions().filter((s) => (s.host || "") === c && viewOf(s) === viewMode && (s.chat || s.bot || s.archived === showArchived)
+    const named = allSessions().filter((s) => (s.host || "") === c && viewOf(s) === viewMode && (s.bot || s.archived === showArchived)
       && nameMatch(s, q)).sort((a, b) => b.mtime - a.mtime);
     const talked = inConversation(c, q);
     if (!named.length && !talked.length) continue;
@@ -409,7 +332,7 @@ function searchOtherHosts(list, q) {
     list.append(el("div", "group-head section", c ? hostLabel(c) : "Local"));
     for (const [i, s] of [...named.slice(0, 50), ...talked.slice(0, 50)].entries()) {
       if (i === Math.min(50, named.length) && talked.length) list.append(el("div", "group-head sub", "In conversation"));
-      const r = row(s, false, !s.chat && !s.bot);
+      const r = row(s, false, !s.bot);
       r.onclick = () => {
         lastActive.set(c, s.id); // what the connection opens with
         lastSplit.delete(c);
@@ -431,10 +354,9 @@ function renderListHere() {
   list.replaceChildren();
   const q = $("search").value.trim().toLowerCase();
   renderConns();
-  if (viewMode === "chat") return renderChats(list, q);
   if (viewMode === "bot") return renderBots(list, q);
   const shown = allSessions().filter(
-    (s) => !s.chat && !s.bot && inConn(s) && s.archived === showArchived && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q))
+    (s) => !s.bot && inConn(s) && s.archived === showArchived && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q))
   );
   $("archived-btn").classList.toggle("on", showArchived);
   $("archived-btn").title = showArchived ? "Back to sessions" : "Archived sessions and hidden folders";
@@ -452,7 +374,7 @@ function renderListHere() {
 
   // ▤ also lists the folders hidden on this connection, with all their sessions, to show them again.
   const hiddenKeys = showArchived ? folderView.hidden.filter((k) => k.slice(0, k.indexOf("::")) === conn) : [];
-  const hiddenFolders = hiddenKeys.map((key) => [key, allSessions().filter((s) => !s.chat && !s.bot && inConn(s) && (s.host || "") + "::" + s.cwd === key
+  const hiddenFolders = hiddenKeys.map((key) => [key, allSessions().filter((s) => !s.bot && inConn(s) && (s.host || "") + "::" + s.cwd === key
     && (!q || (s.title + " " + s.cwd).toLowerCase().includes(q)))]).filter(([, items]) => items.length || !q);
   const hiddenSection = () => {
     if (!hiddenFolders.length) return;
@@ -487,7 +409,7 @@ function renderListHere() {
   // Keep a fixed order: sessions stay where they are, and newly active ones go to the top.
   // The order can be changed by dragging, and is kept across restarts (see saveActiveOrder): a session leaves it
   // when it stops being active, once its status is known (after a restart, this Mac's and each host's first listing).
-  const nowActive = allSessions().filter((s) => !s.chat && !s.bot && inConn(s) && !s.archived && !s.pinned && statusOf(s.id) && !split.includes(s.id)).map((s) => s.id);
+  const nowActive = allSessions().filter((s) => !s.bot && inConn(s) && !s.archived && !s.pinned && statusOf(s.id) && !split.includes(s.id)).map((s) => s.id);
   const hostOf = (id) => (id.includes("::") ? id.slice(0, id.lastIndexOf("::")) : "");
   const statusKnown = (id) => (hostOf(id) ? hostListed.has(hostOf(id)) : localListed);
   activeOrder = activeOrder.filter((id) => nowActive.includes(id) || hostOf(id) !== conn || !statusKnown(id));
@@ -553,21 +475,6 @@ let folderView = { collapsed: false, open: {}, hidden: [], sort: "recent", order
 const folderCollapsed = (key) => (key in folderView.open ? !folderView.open[key] : folderView.collapsed);
 async function setFolderView(v) { folderView = await window.api.folderViewSet(v); renderList(); }
 window.api.onFolderView((v) => { folderView = v; renderList(); });
-
-// The chat view: Active (running) and Recent chats.
-function renderChats(list, q) {
-  $("archived-btn").classList.toggle("on", false);
-  const chats = allSessions().filter((s) => s.chat && inConn(s) && (!q || s.title.toLowerCase().includes(q)))
-    .sort((a, b) => (statusOf(b.id) ? 1 : 0) - (statusOf(a.id) ? 1 : 0) || b.mtime - a.mtime);
-  if (!chats.length) { list.append(el("div", "empty", q ? "No chats match" : "No chats yet")); return; }
-  // Active: running; Recent: the others, newest first.
-  for (const [name, key, items] of [["Active", "__chat_active__", chats.filter((s) => statusOf(s.id))],
-    ["Recent", "__chat_recent__", chats.filter((s) => !statusOf(s.id))]]) {
-    if (!items.length) continue;
-    groupHead(list, name, key);
-    if (!collapsed.has(key)) items.forEach((s) => list.append(row(s, false)));
-  }
-}
 
 // The bot view: Active (running) bots, then the others by name.
 function renderBots(list, q) {
@@ -658,7 +565,7 @@ function movableFolder(h, key) {
 
 function row(s, pinned, showFolder) {
   const r = el("div", "row" + (s.id === activeId ? " active" : "") + (split.includes(s.id) ? " split" : "") + (terms.get(s.id)?.alive || (live[s.id] && !endedRecently(s.id)) ? " open" : ""));
-  r.title = `${s.chat || s.bot ? "" : tildePath(s) + "\n"}⌘-click: open beside · ⌥⌘-click: open below`;
+  r.title = `${s.bot ? "" : tildePath(s) + "\n"}⌘-click: open beside · ⌥⌘-click: open below`;
   r.dataset.id = s.id;
   r.append(el("span", "label", s.title));
   if (live[s.id]?.kept) {
@@ -753,13 +660,6 @@ async function sessionShortcut(key) {
   if (it) it.run();
 }
 async function sessionItems(s, rowEl) {
-  if (s.chat) return [
-    { label: "Rename", key: "rename", kbd: "⇧⌘R", run: () => (rowEl ? renameInRow(s, rowEl) : renameInHeader()) },
-    ...(terms.get(s.id)?.alive ? [{ label: "Stop chat", key: "stop", kbd: "⌘S", run: () => { window.api.termKill(s.id); leaveView(s.id); } }] : []),
-    "-",
-    { label: "Delete…", key: "delete", kbd: "⌘D", danger: true, run: () => deleteSession(s) },
-    { info: "Chat: nothing from your setup loads" + (s.host ? " · " + s.host : "") },
-  ];
   const isOpen = terms.get(s.id)?.alive;
   const canKeep = s.host ? remote.get(s.host)?.tmux !== false : await window.api.localTmux();
   const kept = !!live[s.id]?.kept;
@@ -907,14 +807,14 @@ async function continueOn(s, host, stay = false) {
   const where = s.host ? s.label : "this Mac";
   if (info && !info.kept && !t?.alive) {
     if (!confirm(`"${s.title}" is running on ${where} in another window. Copy it to ${hostLabel(host)} anyway? The two copies will differ.`)) return;
-  } else if ((info || t?.alive) && !stay && !s.bot && !s.chat && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
-  // A bot or a chat: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy). Asked first
+  } else if ((info || t?.alive) && !stay && !s.bot && !confirm(`"${s.title}" is running on ${where}. Stop it there and continue on ${hostLabel(host)}?`)) return;
+  // A bot: no folder asked; its own goes with it, to the same place there (see shelf-dir-copy). Asked first
   // instead (a drag onto a host would move it unasked: see ownMoveOk).
-  const own = !!(s.bot || s.chat);
+  const own = !!(s.bot);
   let cwd = "";
   if (own) { if (!ownMoveOk(s, hostLabel(host), info || t?.alive)) return; }
   else {
-    const known = [...new Set(allSessions().filter((x) => x.host === host && !x.bot && !x.chat).map((x) => x.cwd))];
+    const known = [...new Set(allSessions().filter((x) => x.host === host && !x.bot).map((x) => x.cwd))];
     const guess = known.find((c) => baseName(c) === baseName(s.cwd)) || known[0] || "";
     cwd = await ask(`Folder on ${hostLabel(host)} to continue "${s.title}" in. It should hold the same project files.`, guess, known);
     if (!cwd) return;
@@ -935,12 +835,12 @@ async function continueOn(s, host, stay = false) {
   else { selectConn(host); openSession(id); }
   ckRelink(s.id, moved); // (its connections in the Cockpit go with it)
 }
-// Moving a bot or a chat: asked first (nothing else is asked for it). running: it stops where it is.
+// Moving a bot: asked first (nothing else is asked for it). running: it stops where it is.
 function ownMoveOk(s, to, running) {
-  return confirm(`Move the ${s.bot ? "bot" : "chat"} "${s.title}" to ${to}?\n\n` + (s.bot ? "Its folder and memory go with it. " : "")
+  return confirm(`Move the bot "${s.title}" to ${to}?\n\n` + "Its folder and memory go with it. "
     + `The original stays on ${s.host ? s.label : "this Mac"}${running ? ", stopped" : ""}.`);
 }
-// A bot's or a chat's folder (and memory) copied first, to the same place on host ("": this Mac); then its
+// A bot's folder (and memory) copied first, to the same place on host ("": this Mac); then its
 // conversation, into it (copy(dir)). Its conversation not copied: the folder made for it goes again.
 async function ownDirFirst(s, host, own, dir, copy) {
   if (!own) return copy(dir);
@@ -988,10 +888,10 @@ async function continueHere(s, stay = false) {
   const info = live[s.id];
   if (info && !info.kept && !terms.get(s.id)?.alive) {
     if (!confirm(`"${s.title}" is running on ${s.label} in another window. Copy it to this Mac anyway? The two copies will differ.`)) return;
-  } else if ((info || terms.get(s.id)?.alive) && !stay && !s.bot && !s.chat) {
+  } else if ((info || terms.get(s.id)?.alive) && !stay && !s.bot) {
     if (!confirm(`"${s.title}" is running on ${s.label}. Stop it there and continue on this Mac?`)) return;
   }
-  const own = !!(s.bot || s.chat); // (a bot or a chat: no folder asked, see continueOn)
+  const own = !!(s.bot); // (a bot: no folder asked, see continueOn)
   let folder = "";
   if (own) { if (!ownMoveOk(s, "this Mac", info || terms.get(s.id)?.alive)) return; }
   else {
@@ -1231,17 +1131,17 @@ function finishRename(input, s) {
 function renderHeader() {
   renderPaneBars(); // a rename also shows in the side-by-side title bars
   const s = activeId && findSession(activeId);
-  // Changes: for sessions only (a bot's or chat's folder is Shelf's own, not a project). Open, it closes on a bot or chat.
-  const changes = !!s && !s.chat && !s.bot;
+  // Changes: for sessions only (a bot's folder is Shelf's own, not a project). Open, it closes on a bot.
+  const changes = !!s && !s.bot;
   $("session-actions").classList.toggle("hidden", !changes);
   cvButton();
   syncChanges();
   if (document.activeElement && $("title").contains(document.activeElement)) return;
   const cockpit = !s && cockpitShown();
-  $("title").textContent = s ? s.title : cockpit ? "Cockpit" : homeKind === "chat" ? "New chat" : homeKind === "bot" ? "New bot" : "New session";
-  // The name, and its folder after it (a chat's or bot's folder is Shelf's own: not shown; on a host, the host's name
+  $("title").textContent = s ? s.title : cockpit ? "Cockpit" : homeKind === "bot" ? "New bot" : "New session";
+  // The name, and its folder after it (a bot's folder is Shelf's own: not shown; on a host, the host's name
   // instead). The host is in the sidebar's connection menu.
-  const where = s && !s.chat && !s.bot ? tildePath(s) : "";
+  const where = s && !s.bot ? tildePath(s) : "";
   $("title").title = s ? "Click to rename" : "";
   $("subtitle").textContent = where ? shortPath(where) : s && s.host ? s.label : "";
   $("subtitle").title = where;
@@ -1252,11 +1152,10 @@ function tildePath(s) {
   return home && (s.cwd === home || s.cwd.startsWith(home + "/")) ? "~" + s.cwd.slice(home.length) : s.cwd;
 }
 
-// After stopping or deleting what is on screen: side by side, its pane goes; alone, the new-session page (new bot,
-// new chat) shows.
+// After stopping or deleting what is on screen: side by side, its pane goes; alone, the new-session page (new bot) shows.
 function leaveView(id) {
   if (split.length > 1 && split.includes(id)) closePane(id);
-  else if (activeId === id) { const s = findSession(id); goHome(null, null, false, s?.chat ? "chat" : s?.bot ? "bot" : "session"); }
+  else if (activeId === id) { const s = findSession(id); goHome(null, null, false, s?.bot ? "bot" : "session"); }
 }
 // This window was opened by dragging a session out of another (see pop-out in main.js): that session, once listed
 // (a host's: after its first listing, up to 15 s).
@@ -1490,7 +1389,7 @@ function allowCopy(term) {
   });
 }
 
-// The font size of sessions, chats and the new-session page (Settings > Sessions). Changed: open ones follow at once.
+// The font size of sessions and the new-session page (Settings > Sessions). Changed: open ones follow at once.
 let termFont = 14;
 function setTermFont(n) {
   termFont = n;
@@ -1519,7 +1418,7 @@ function makeTerm(id, cwd, hostName) {
   $("terms").append(host);
   const term = new Terminal({
     fontFamily: '"SF Mono", Menlo, monospace',
-    fontSize: termFont, // sessions and chats (Settings > Sessions; the terminal panel stays 13)
+    fontSize: termFont, // sessions (Settings > Sessions; the terminal panel stays 13)
     lineHeight: 1.15,
     cursorBlink: true,
     allowProposedApi: true,
@@ -1661,7 +1560,6 @@ function makeTerm(id, cwd, hostName) {
   term.onWriteParsed(() => {
     scheduleCheck(id);
     scheduleGapCheck(id);
-    if (chatTrials.has(id)) chatOutput(id); // once the output is on the screen it reads
   });
   const dictated = dictationFilter(term);
   term.onData((d) => {
@@ -2155,8 +2053,7 @@ window.api.onTermExit((id, code) => {
   if (shells.has(id)) return shellExit(id);
   const t = terms.get(id);
   if (!t) return;
-  t.alive = false; // (before chatTrialEnded: its removeSession waits while it is alive)
-  if (chatTrials.has(id) && chatTrialEnded(id)) return;
+  t.alive = false;
   t.el.classList.add("fs-known"); // ended before the check (see fsScrollbar): its scroll bar as it was
   // Decide now where it goes: a kept one runs on (it stays in Active); else it ended, and its Claude may still
   // show as running for a moment while it exits (it would go back to Active once and then leave it again).
@@ -2385,7 +2282,7 @@ function equalLayout() {
 function renderPaneBars() {
   for (const k of split) {
     const t = terms.get(k), s = findSession(k);
-    if (t && s && !t.bar.contains(document.activeElement)) { t.bar.textContent = s.title; t.bar.parentElement.title = s.chat || s.bot ? s.host || "" : (s.host ? s.host + ":" : "") + s.cwd; }
+    if (t && s && !t.bar.contains(document.activeElement)) { t.bar.textContent = s.title; t.bar.parentElement.title = s.bot ? s.host || "" : (s.host ? s.host + ":" : "") + s.cwd; }
   }
 }
 
@@ -2709,7 +2606,7 @@ $("prompt").addEventListener("input", () => $("prompt-msg").classList.add("hidde
 // through the Edit menu's Find.
 const HOME_KEYS = { KeyP: "mode-select", KeyL: "model-select", KeyE: "effort-select", KeyU: "agent-select", KeyO: "host-select" };
 document.addEventListener("keydown", (e) => {
-  if ($("home").classList.contains("hidden") || homeKind === "chat" || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+  if ($("home").classList.contains("hidden") || !e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
   if (e.code === "KeyJ") {
     e.preventDefault();
     if (!$("keep-label").classList.contains("hidden")) { $("keep-check").checked = !$("keep-check").checked; $("keep-check").dispatchEvent(new Event("change")); }
@@ -2787,7 +2684,7 @@ function restoreHomeSplit() {
   h.focus = activeId;
   return h;
 }
-// The new-session page makes a session, or (kind "chat") a chat.
+// The new-session page makes a session, or (kind "bot") a bot.
 function goNew(side = false) {
   if (viewMode !== "code") goHome(null, null, false, viewKind());
   else goHome(null, null, side);
@@ -2795,12 +2692,11 @@ function goNew(side = false) {
 function setHomeKind(kind) {
   const was = homeKind;
   homeKind = kind;
-  $("home").classList.toggle("chat", kind === "chat");
   $("home").classList.toggle("bot", kind === "bot");
   renderHeader();
   $("home-kind").textContent = `new ${kind}`;
   $("prompt-msg").classList.add("hidden");
-  $("prompt").placeholder = kind === "chat" ? "ask anything…" : kind === "bot" ? "name your bot… (Shift+Enter: its job)" : "describe a task…";
+  $("prompt").placeholder = kind === "bot" ? "name your bot… (Shift+Enter: its job)" : "describe a task…";
   if (was !== kind && (was === "bot" || kind === "bot")) loadAgents(); // a bot's agents are not a project's
 }
 // The new-session page's backdrop: a patch of dots for each session, live for the ones open in Shelf. Drawn about 12 times a second, only while the page shows and the window is in front; still with
@@ -3119,7 +3015,7 @@ let homeStarting = false; // (sent twice while the first one starts, a host's an
 const startHome = () => {
   if (homeStarting) return;
   homeStarting = true;
-  Promise.resolve().then(() => (homeKind === "chat" ? openChat($("prompt").value.trim()) : homeKind === "bot" ? newBot() : startNew()))
+  Promise.resolve().then(() => (homeKind === "bot" ? newBot() : startNew()))
     .catch((e) => console.error(e)).finally(() => { homeStarting = false; });
 };
 $("send-btn").onclick = startHome;
@@ -3798,10 +3694,10 @@ $("file-up").onclick = () => {
 
 // Changes and the file panel belong to the host you open them on, as the terminal panel does: each stays
 // beside the sessions you open there until you close it or open another right panel, hides on other hosts,
-// and is back when you return. The new-session screen (and, for Changes, a chat or a bot) only hide it meanwhile.
+// and is back when you return. The new-session screen (and, for Changes, a bot) only hide it meanwhile.
 function syncChanges() {
   const s = activeId && findSession(activeId);
-  const want = !!s && !s.chat && !s.bot && changesOpen.has(s.host || "");
+  const want = !!s && !s.bot && changesOpen.has(s.host || "");
   const file = !!s && !want && fileHost === (s.host || "") && !shellOpen.has(fileHost);
   const changed = want !== !$("changes").classList.contains("hidden") || file !== !$("filepane").classList.contains("hidden");
   if (!changed) return;
@@ -3813,7 +3709,7 @@ function syncChanges() {
 }
 function toggleChanges() {
   const s = activeId && findSession(activeId);
-  if (!s || s.chat || s.bot) return; // sessions only (see renderHeader)
+  if (!s || s.bot) return; // sessions only (see renderHeader)
   if ($("changes").classList.contains("hidden")) { shellOpen.delete(shellContext().host); hideShellView(); } // one right panel at a time
   $("filepane").classList.add("hidden");
   if (fileHost === (s.host || "")) fileHost = null;
@@ -4068,7 +3964,6 @@ $("collapse-btn").onclick = toggleSidebar;
 $("expand-btn").onclick = toggleSidebar;
 $("new-btn").onclick = (e) => goNew(e.metaKey ? (e.altKey ? "down" : "right") : false);
 $("mode-code").onclick = () => setView("code");
-$("mode-chat").onclick = () => setView("chat");
 $("mode-bot").onclick = () => setView("bot");
 // ✕ in the search box while it has text clears it.
 const searchMark = () => {
@@ -4077,7 +3972,7 @@ const searchMark = () => {
 };
 const clearSearch = () => { $("search").value = ""; searchMark(); renderList(); };
 // Search (⌕, ⌘K): a small window in the middle, over the rest blurred. What it finds: the sessions of the sidebar's
-// kind (code, chats, bots; archived ones while the sidebar shows them) whose name or folder has the text, on every
+// kind (code, bots; archived ones while the sidebar shows them) whose name or folder has the text, on every
 // connection (this one's first, the others under their names), and from 3 letters those whose conversation has it
 // ("In conversation"). Empty, it lists this connection's latest. ↑/↓ and Enter, or a click, open one; Esc, a click
 // outside, or ⌘K again close it. (The sidebar no longer filters.)
@@ -4100,7 +3995,7 @@ function sfHide() {
 }
 function sfRender() {
   const q = $("sfind-q").value.trim().toLowerCase(), list = $("sfind-list");
-  const kind = (s) => viewOf(s) === viewMode && (s.chat || s.bot || s.archived === showArchived);
+  const kind = (s) => viewOf(s) === viewMode && (s.bot || s.archived === showArchived);
   const groups = [];
   if (!q) groups.push([conn, "", allSessions().filter((s) => (s.host || "") === conn && kind(s)).sort((a, b) => b.mtime - a.mtime).slice(0, 10)]);
   else {
@@ -4118,7 +4013,7 @@ function sfRender() {
     if (head) list.append(el("div", "sfind-head", head));
     for (const s of items) {
       const r = el("div", "sfind-row");
-      r.append(el("span", "sfind-name", s.title || "Untitled"), el("span", "sfind-where", s.chat || s.bot ? "" : "\u200e" + tildePath(s) + "\u200e"));
+      r.append(el("span", "sfind-name", s.title || "Untitled"), el("span", "sfind-where", s.bot ? "" : "\u200e" + tildePath(s) + "\u200e"));
       const st = statusOf(s.id), d = st ? statusDot(s.id, st) : el("span", "dot");
       r.prepend(d); // (as the sidebar shows it; none: an empty space, so the names line up)
       r.onmousemove = () => { if (sfSel !== rows.indexOf(r)) { sfSel = rows.indexOf(r); sfMark(); } };
@@ -4251,11 +4146,9 @@ window.api.onMenu((action) => {
   if (helpFind && /^find/.test(action)) return helpFind(action); // Shelf Help is open: Find searches it
   if (action.startsWith("session:")) return sessionShortcut(action.slice(8));
   if (action === "new") { setView("code", false); goHome(null, null, false, "session"); }
-  if (action === "chat") { setView("chat", false); goHome(null, null, false, "chat"); }
   if (action === "bot") { setView("bot", false); goHome(null, null, false, "bot"); }
   if (action === "view-bot") setView("bot");
   if (action === "view-code") setView("code");
-  if (action === "view-chat") setView("chat");
   if (action === "refresh") { refresh(); pollRemote(); }
   if (action === "sidebar") toggleSidebar();
   if (action === "changes") toggleChanges();
@@ -4425,7 +4318,7 @@ window.api.onPanelUpdated(async () => {
 
 // ---------- cockpit ----------
 
-// One page with every live session and bot of this workspace, here and on its hosts (not chats, nor those hidden from
+// One page with every live session and bot of this workspace, here and on its hosts (not those hidden from
 // it in their ⋯ menu), each with its one-sentence answer to a status question. Asked when you click, and (when turned
 // on, on Settings) each time one finishes work, except the one on screen. The question goes as Claude's /btw, a side
 // question: it answers from the whole conversation, in a box over its screen, and nothing is added to the conversation.
@@ -4484,7 +4377,7 @@ const ckSave = () => {
   } catch {}
 };
 const cockpitShown = () => !$("cockpit").classList.contains("hidden");
-// Every running session and bot (not chats, archived ones, or ones hidden from it).
+// Every running session and bot (not archived ones, or ones hidden from it).
 // (Also one being moved to another host: its Claude stopped for the copy, it stays until it runs there.)
 // (Also one being moved to another host: its Claude stopped for the copy, it stays until its copy runs there, for
 // up to 5 s after the copy, so it does not blink out and in on the way.)
@@ -4493,7 +4386,7 @@ const ckMoved = (s) => Date.now() - (movedAt.get(s.id)?.at || 0) < 5000 && !ckMo
 const ckAgents = () => {
   const all = allSessions(), ids = new Set(all.map((s) => s.id));
   const gone = [...movedAt.values()].map((m) => m.s).filter((s) => !ids.has(s.id) && ckMoved(s)); // (left the list)
-  return [...all, ...gone].filter((s) => !s.chat && !s.archived && !ckHidden.has(s.id) && (statusOf(s.id) || moving.has(s.id) || ckMoved(s)));
+  return [...all, ...gone].filter((s) => !s.archived && !ckHidden.has(s.id) && (statusOf(s.id) || moving.has(s.id) || ckMoved(s)));
 };
 function setCkHidden(id, on) {
   if (on) ckHidden.add(id); else ckHidden.delete(id);
@@ -5005,7 +4898,7 @@ function ckOpen(id) {
   const s = findSession(id), c = s?.host || "";
   if (!s) return;
   if (c !== conn) { lastActive.set(c, id); lastSplit.delete(c); return selectConn(c); } // (it opens it, in its view: not twice, a Cancel asked again)
-  if (viewOf(s) !== viewMode) setView(viewOf(s), false); // the sidebar in its view: a bot's in Bots, a chat's in Chats
+  if (viewOf(s) !== viewMode) setView(viewOf(s), false); // the sidebar in its view: a bot's in Bots
   if (activeId !== id) openSession(id);
 }
 
@@ -5259,7 +5152,7 @@ function ckGraph(items) {
     want.add(s.id);
     // A ring: finished, with work still running in the background (agents, shells, monitors, scheduled jobs), as the
     // sidebar's small badge on a blue dot. Not on one working.
-    ckNode(s.id, { parent: "host:" + (s.host || ""), label: s.title, info: { s, e, st }, r: 30, kind: s.chat ? "chat" : s.bot ? "bot" : "",
+    ckNode(s.id, { parent: "host:" + (s.host || ""), label: s.title, info: { s, e, st }, r: 30, kind: s.bot ? "bot" : "",
       cls: "ses " + st + (st === "done" && bgWork(s.id) ? " bg" : "") + (ckHostDown(s.host) ? " stale" : "") });
   }
   // Scheduled jobs (durable, and session-only: "temp", a dashed ring): a node each (a clock and when it runs), by its host, linked to its session while that runs;
@@ -5326,10 +5219,9 @@ function ckNode(id, o) {
     grow.addEventListener("animationend", () => grow.removeAttribute("class"), { once: true });
     grow.append(n.ring, n.c, n.t);
     // A small icon above its text: a clock (a job), a server (a host, This Mac too), a prompt (a session),
-    // a speech bubble (a chat) or a robot (a bot), as the sidebar's.
+    // or a robot (a bot), as the sidebar's.
     const icon = o.job ? [["circle", { r: 4.2 }], ["path", { d: "M0,-2.3 V0 L1.7,1.2" }]]
       : o.host ? [["rect", { x: -5.5, y: -5, width: 11, height: 4.4, rx: 1 }], ["rect", { x: -5.5, y: 0.6, width: 11, height: 4.4, rx: 1 }], ["path", { d: "M-3.3,-2.8 h0.01 M-3.3,2.8 h0.01" }]]
-      : o.kind === "chat" ? [["path", { d: "M-5.5,-4 h11 v6.5 h-6 l-3,2.5 v-2.5 h-2 z" }]]
       : o.kind === "bot" ? [["rect", { x: -5, y: -3, width: 10, height: 7.5, rx: 1.5 }], ["path", { d: "M0,-3 V-5.5 M-2.2,0.5 h0.01 M2.2,0.5 h0.01" }]]
       : [["path", { d: "M-5,-3 L-2,0 L-5,3 M0,3.5 H5" }]];
     // (A session's at the top inside its circle, so its name has room for three lines.)
@@ -5362,7 +5254,7 @@ function ckNode(id, o) {
 // Every message between two sessions Shelf knows of (see peerMsgs and typedMsgs in main.js), however old: { a: the
 // writer, b: the reader, at, t: its text }. liveIds: the sessions shown, preferred when a name or ID fits several.
 function ckMsgs(liveIds) {
-  const all = allSessions().filter((x) => !x.archived && !x.chat), byId = new Map(all.map((x) => [x.id, x])), out = [];
+  const all = allSessions().filter((x) => !x.archived), byId = new Map(all.map((x) => [x.id, x])), out = [];
   const writer = (p, r) => {
     if (p.s) {
       const id = r.host ? `${r.host}::${p.s}` : p.s;

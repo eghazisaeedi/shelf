@@ -24,8 +24,7 @@ Mac or on a remote host over SSH.
 - **Split view** — up to 6 sessions side by side.
 - **Keep running** — sessions run in `tmux`, so they go on when you quit Shelf or lose the connection.
 - **Remote hosts** — run and see sessions on a cloud desktop or server over SSH, next to your local ones.
-- **Bots and chats** — bots are named Claudes with their own folder and memory; chats are quick questions without
-  your setup.
+- **Bots** — named Claudes with their own folder and memory.
 - **Cockpit** — a live graph of hosts, sessions, jobs and sub-agents, with a one-line status of each, and
   connections that let one session work with another.
 - **Changes and files** — see git changes of the session's folder, and ⌘-click a path to open the file.

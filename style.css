@@ -83,7 +83,6 @@ header.renaming { -webkit-app-region: no-drag; }
 .seg-opt.on { color: var(--fg); background: var(--active); }
 .seg-opt { position: relative; }
 .seg-opt .mode-dot { position: absolute; top: 2px; right: 3px; width: 5px; height: 5px; } /* another view has something for you */
-#home:not(.chat) .chat-only, #home.chat .session-only { display: none !important; }
 #home.bot .tty-folder { display: none; } /* a bot's folder is its own */
 #prompt.need { animation: need .35s; } /* a bot needs a name */
 @keyframes need { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
