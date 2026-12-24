@@ -5752,6 +5752,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.484.0", items: [
+    "Phone: tables are easier to read: columns keep a readable width, thin lines between rows, and numbers aligned as Claude sets them. A wide table fades out at the screen's edge: scroll it sideways.",
+  ] },
   { v: "1.483.0", items: [
     "Phone: Claude's replies are in the normal font again.",
   ] },

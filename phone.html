@@ -216,11 +216,20 @@
   .msg:not(.me) li :is(ul, ol) { margin: .2em 0 0; }
   .msg:not(.me) .h { margin: .9em 0 .3em; font-weight: 600; color: var(--sand-hi); }
   .msg:not(.me) .h:first-child { margin-top: 0; }
-  .msg:not(.me) table { border-collapse: collapse; margin: .2em 0 .7em; font-size: 13px; display: block; overflow-x: auto; }
-  /* (Words stay whole in a cell: with .msg's "anywhere", a column could be as narrow as one letter, "Wher|e". A table
-     wider than the screen scrolls.) */
-  .msg:not(.me) :is(th, td) { border: 1px solid #2e2e2e; padding: 4px 8px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
-  .msg:not(.me) th { background: #1f1f1f; font-weight: 600; }
+  /* A table: thin lines between its rows, a quiet header. Columns keep a readable width (see tables()): a table wider
+     than the screen goes on to its edge, fades out there, and scrolls sideways. Words stay whole in a cell. */
+  .tw { margin: .3em 0 .8em; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tw::-webkit-scrollbar { display: none; }
+  .msg > .tw { margin-right: -16px; }
+  .tw.more { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
+  .tw table { border-collapse: collapse; min-width: 100%; font-size: calc(var(--chat-font, 16px) - 2px); line-height: 1.4; }
+  .msg > .tw table { min-width: calc(100% - 16px); }
+  .tw :is(th, td) { padding: 9px 14px 9px 0; border-bottom: 1px solid #2e2e2e; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+  .msg > .tw :is(th, td):last-child { padding-right: 16px; }
+  .tw th { padding-top: 2px; font-size: .93em; font-weight: 500; color: var(--dim); white-space: nowrap; }
+  .tw tr:last-child td { border-bottom: 0; }
+  .tw .r { text-align: right; } .tw .c { text-align: center; }
+  .tw code { font-size: .9em; white-space: nowrap; }
   .msg b { color: #dddddd; }
   .msg b.h { color: var(--sand-hi); }
   .msg .bullet { color: var(--peach); }
@@ -1379,6 +1388,17 @@ setInterval(() => {
 // Claude's replies as they come: of each turn (from one message of yours to the next) only its last text, so the
 // notes it writes as it works give way to its answer.
 let heldSel = false;
+// The tables in a reply: a column with long text is 16 letters wide at least (squeezed to one word a line, a row was as
+// tall as the screen); .more: there is more to the right (it fades out there).
+const tableMore = (w) => w.classList.toggle("more", w.scrollWidth - w.clientWidth - w.scrollLeft > 4);
+const tableSize = new ResizeObserver((es) => { for (const e of es) tableMore(e.target); });
+function tables(d) {
+  for (const w of d.querySelectorAll(".tw")) {
+    for (const c of w.querySelectorAll("th, td")) c.style.minWidth = Math.min(c.textContent.length, 16) + "ch";
+    w.addEventListener("scroll", () => tableMore(w), { passive: true });
+    tableSize.observe(w);
+  }
+}
 // A code block in a reply: Copy (at its top right) puts all of it on the clipboard.
 function copyButtons(d) {
   for (const pre of d.querySelectorAll("pre")) {
@@ -1437,7 +1457,7 @@ function renderChat(toEnd) {
     // (your images as a small picture mark and their names, not their long paths: see meText)
     if (it.who === "me" && it.imgs?.length) { thumbs(d, it.imgs, it.ref); meText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
     else if (it.who === "me") meText(d, it.t);
-    else { d.innerHTML = md(it.t); copyButtons(d); }
+    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); }
     return d;
   });
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
@@ -1478,7 +1498,11 @@ function renderChat(toEnd) {
     d.append(b);
     nodes.push(d);
   }
+  // (a table scrolled sideways stays so, as it is drawn again)
+  const wide = [...box.querySelectorAll(".tw")].filter((w) => w.scrollLeft).map((w) => [w.textContent, w.scrollLeft]);
   box.replaceChildren(...nodes, $("btw"), $("cpanel"), $("ask"), $("goal"), $("working"));
+  if (wide.length) for (const w of box.querySelectorAll(".tw")) { const o = wide.find(([t]) => w.textContent.startsWith(t)); if (o) w.scrollLeft = o[1]; }
+  for (const w of box.querySelectorAll(".tw")) tableMore(w);
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   // (by their times, not their order: Claude Code can write a goal's "now active" note after it ended, with the time
   // it was set)
@@ -1754,11 +1778,12 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
         out.push(`<blockquote>${q.join("<br>")}</blockquote>`);
         continue;
       }
-      // A table: its rows, the line of dashes under the header left out.
+      // A table: its rows; the line of dashes under the header says how each column is aligned ("---:" right, ":-:" center).
       if (/^\s*\|.*\|\s*$/.test(l)) {
         const rows = [];
-        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(lines[i].trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, "|")))); // (\| is a | in its cell)
-        out.push(`<table>${rows.map((r, j) => `<tr>${r.map((c) => (j ? `<td>${c}</td>` : `<th>${c}</th>`)).join("")}</tr>`).join("")}</table>`);
+        let al = null;
+        for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++) if (/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) al ??= lines[i].trim().slice(1, -1).split("|").map((c) => (/^\s*:-+:\s*$/.test(c) ? ' class="c"' : /-:\s*$/.test(c) ? ' class="r"' : "")); else rows.push(lines[i].trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, "|")))); // (\| is a | in its cell)
+        out.push(`<div class="tw"><table>${rows.map((r, j) => `<tr>${r.map((c, k) => (j ? `<td${al?.[k] || ""}>${c}</td>` : `<th${al?.[k] || ""}>${c}</th>`)).join("")}</tr>`).join("")}</table></div>`);
         continue;
       }
       // A list: its items (a line under one, indented, goes on with it); a list inside one, by its indent.
