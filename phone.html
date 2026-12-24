@@ -266,9 +266,11 @@
   #working { color: #8a8a8a; font-size: 14px; }
   #working.idle #working-line { visibility: hidden; pointer-events: none; }
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
-  #working-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #working .dot { flex: none; width: 7px; height: 7px; }
-  #working-more { flex: none; font-size: 17px; line-height: 1; }
+  /* (a long step is cut short, not the count after it; › right after them) */
+  #working-count { flex: none; margin-left: -8px; white-space: pre; }
+  #working-more { flex: none; margin-left: -2px; font-size: 16px; line-height: 1; }
   #steps { display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px 12px; margin-left: 3px; font-size: 13px; color: #6e6e6e; border-left: 1px solid color-mix(in srgb, var(--bg-work) 35%, transparent); }
   #steps div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #btw { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--slate-hi, #8fa4c4) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -343,7 +345,7 @@
   <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
   <div id="agents" class="hidden"><div id="agents-box"><div id="agents-top">Agents</div><div id="agents-rows"></div><div id="agents-steps"></div></div></div>
   <div id="goal" class="hidden"></div>
-  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span><span id="working-more" class="hidden" aria-hidden="true">›</span></div></div>
+  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span><span id="working-count"></span><span id="working-more" class="hidden" aria-hidden="true">›</span></div></div>
   <div id="files" class="hidden"></div>
   <div id="slash" class="hidden"></div>
   <form id="chatbar"><button type="button" id="chat-photo" aria-label="Add a photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><textarea id="say" rows="1" placeholder="Message" autocapitalize="sentences"></textarea><button type="submit" id="go" aria-label="Send">↑</button></form>
@@ -1540,8 +1542,9 @@ function showWorking() {
   $("working-line").firstChild.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
   const steps = chat.items.slice(k).filter((it) => it.who === "step").map((it) => it.t);
   const more = chat.bgText || ""; // (its sub-agents and shells running, as the Mac counts them: "2 agents, 1 shell")
-  $("working-text").textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background · " + more : "Working in the background…")
-    : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…") + (more ? " · " + more : "");
+  $("working-text").textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
+    : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…");
+  $("working-count").textContent = more && !stopped && (bg || !s.compacting) ? " · " + more : "";
   if (!s.working) stepsOpen = false;
   appear($("steps"), stepsOpen && !!s.working);
   if (stepsOpen) $("steps").replaceChildren(...steps.slice(-30, -1).map((t) => el("div", "", t)));
