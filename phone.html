@@ -30,22 +30,22 @@
   @media (display-mode: standalone) { body { padding-top: calc(env(safe-area-inset-top) * 1.2); } }
   .hidden { display: none !important; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  header { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 10px; min-height: 48px; } /* (flat, as the Mac's: no bar, lines or boxes) */
+  header { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; } /* (no bar: its buttons float, round) */
   header b { font-size: 17px; }
   header .grow { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button, select { font: inherit; color: var(--fg); background: var(--key); border: 1px solid var(--line); border-radius: 8px; touch-action: manipulation; }
-  header button { min-width: 40px; height: 40px; padding: 0 10px; background: none; border: 0; border-radius: 10px; }
+  header button, #machine button { min-width: 44px; height: 44px; padding: 0 12px; background: #212121; border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); }
   header button svg { color: #9a9a9a; }
-  header button:active { background: #262626; }
+  header button:active, #machine button:active { background: #2e2e2e; }
   select { height: 34px; padding: 0 8px; max-width: 42vw; }
   #note { flex: none; padding: 8px 12px; background: #3a2a12; color: #f0c674; font-size: 13px; display: flex; align-items: center; gap: 10px; }
   #note span { flex: 1; }
   #note button { height: 30px; padding: 0 10px; }
   /* The list: as Shelf's sidebar (Active, Pinned, Projects), with rows tall enough for a finger. */
   .rows { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 6px 10px 12px; }
-  #rows { position: relative; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 10px 12px; }
-  .group { padding: 16px 10px 6px; color: #808080; font-size: 13px; }
-  .row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: 10px; cursor: pointer; font-size: 16px; color: #ececec; }
+  #rows { position: relative; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 14px 12px; }
+  .group { padding: 22px 10px 6px; color: #808080; font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 10px; border-radius: 14px; cursor: pointer; font-size: 17px; color: #ececec; }
   .row, button { transition: background-color .2s, color .2s; }
   .row:active, button:active { transition: none; } /* (at once under the finger; it fades after) */
   .row:active { background: #2e2e2e; }
@@ -87,14 +87,13 @@
   .dot.done.bg::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 5px; height: 5px; border-radius: 50%; background: #a8a8ae; box-shadow: 0 0 0 1.5px #151515; }
   .dot.input { background: #e3a03a; }
   @keyframes pulse { 50% { opacity: 0.45; } }
-  /* As the bottom of the Mac's sidebar: flat, no lines or boxes; an icon and a name. */
-  #machine { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 10px max(6px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ }
-  #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; margin-left: auto; background: none; border: 0; color: #9a9a9a; border-radius: 10px; }
+  /* The bottom: the workspace, the machine and the settings, as round buttons like the header's. */
+  #machine { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px max(12px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ }
+  #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; margin-left: auto; color: #9a9a9a; }
   #sheet .row.off { color: var(--dim); }
   /* The workspace and the machine: Shelf's own menu (a sheet from the bottom), not iOS's pop-up for a drop-down. */
-  .pickbtn { flex: 0 1 auto; min-width: 0; height: 44px; padding: 0 10px; background: none; border: 0; color: #bdbdbd; font-size: 15px; border-radius: 10px;
+  #machine .pickbtn { flex: 0 1 auto; min-width: 0; padding: 0 16px 0 13px; color: #bdbdbd; font-size: 15px;
     display: flex; align-items: center; gap: 8px; }
-  .pickbtn:active, #prefs:active { background: #262626; }
   .pickbtn .nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .conn-ico { flex: none; display: flex; }
   .conn-ico svg { width: 18px; height: 18px; display: block; }
@@ -145,6 +144,23 @@
   #paste-row { display: flex; gap: 10px; justify-content: flex-end; }
   #paste-row button { height: 40px; padding: 0 16px; }
   #paste-send { background: #2f6fde; border-color: #2f6fde; color: #fff; font-weight: 600; }
+  /* Claude's sub-agents: a card from the bottom, over the dimmed chat (see agentsShow). */
+  #agents { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; }
+  #agents-box { width: 100%; max-height: 70%; margin: 0 8px max(8px, calc(env(safe-area-inset-bottom) - 14px)); padding: 0 20px 12px; overflow-y: auto; overscroll-behavior: contain;
+    background: #2a2a2a; border: 1px solid #3a3a3a; border-radius: 26px; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+  #agents-top { position: sticky; top: 0; z-index: 1; padding: 10px 0 6px; background: #2a2a2a; font-size: 17px; font-weight: 600; color: #ececec; touch-action: none; }
+  #agents-top::before { content: ""; display: block; width: 36px; height: 4px; margin: 0 auto 12px; border-radius: 2px; background: #5a5a5a; }
+  .agent { display: flex; align-items: center; gap: 12px; min-height: 58px; }
+  .agent .what { flex: 1; min-width: 0; }
+  .agent .what div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; color: #ececec; }
+  .agent .what .sub { display: flex; margin-top: 2px; font-size: 13.5px; color: var(--dim); }
+  .agent .sub span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .agent .sub .time { flex: none; white-space: pre; font-variant-numeric: tabular-nums; }
+  .agent .mark { flex: none; width: 16px; display: flex; justify-content: center; font-size: 16px; color: var(--done); }
+  .agent .mark.failed { color: var(--rose-hi); }
+  #agents-steps { font-size: 13.5px; color: var(--dim); }
+  #agents-steps .group { padding: 14px 0 6px; }
+  #agents-steps div:not(.group) { padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* The photo key and ↵: as the other keys, their icon or arrow as large as the others' letters look. */
   #keys #attach { display: flex; align-items: center; justify-content: center; }
   #keys .big { font-size: 20px; }
@@ -165,13 +181,14 @@
   /* One icon size in the top bars; more space between turns. */
   header button svg { width: 18px; height: 18px; display: block; }
   header button:has(> svg:only-child) { display: flex; align-items: center; justify-content: center; }
-  .newbtn { display: flex; align-items: center; gap: 10px; font-size: 16px; color: #ececec; } /* (in line with the rows under it) */
+  header .newbtn { display: flex; align-items: center; gap: 7px; padding: 0 18px 0 13px; font-size: 16px; font-weight: 600; color: #ececec; }
+  #session.chatmode #title { text-align: center; font-weight: 600; }
   .msg.me:not(:first-child) { margin-top: 12px; }
   #chat { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 14px;
     font-size: var(--chat-font, 16px); line-height: 1.45; color: #cccccc; } /* (the Mac's Settings > Font size + 3; #cccccc: the text color of Settings > Colors, as in the terminal) */
   #chat > :first-child { margin-top: auto; } /* (few messages: at the bottom, above the box) */
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-  .msg.me { align-self: flex-end; max-width: 82%; padding: 9px 14px; background: color-mix(in srgb, var(--slate) 45%, var(--bg)); color: #cccccc; border-radius: 18px 18px 4px 18px; }
+  .msg.me { align-self: flex-end; max-width: 82%; padding: 9px 14px; background: color-mix(in srgb, var(--slate) 45%, var(--bg)); color: #cccccc; border-radius: 20px; }
   .msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
   .msg.me.lost { opacity: .85; }
   .q-acts { display: flex; gap: 8px; margin-top: 8px; }
@@ -189,7 +206,7 @@
   .wait-note { margin-top: 4px; font-size: 12px; color: var(--dim); }
   .lost-note { margin-top: 4px; font-size: 12px; color: #d08770; }
   /* Claude's replies as a reader expects them: paragraphs with space between, lists indented, headings, tables. */
-  .msg:not(.me) { white-space: normal; line-height: 1.55; }
+  .msg:not(.me) { white-space: normal; line-height: 1.55; font-family: ui-serif, "New York", Georgia, serif; } /* (Claude's replies: serif, to tell them from yours) */
   .msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking) */
   .msg:not(.me) p { margin: 0 0 .7em; }
   .msg:not(.me) > :last-child, .msg:not(.me) li > :last-child { margin-bottom: 0; }
@@ -223,7 +240,7 @@
   .msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the screen's width) */ font: 12.5px/1.45 Menlo, "SF Mono", monospace; }
   .msg code { font: 13.5px Menlo, "SF Mono", monospace; color: var(--rose-hi); background: #242424; border-radius: 4px; padding: 1px 4px; }
   /* The model and effort, in the top bar (chat only); touched: a sheet to change them. */
-  #meta { font-size: 18px; color: var(--dim); background: none; white-space: nowrap; }
+  #meta { font-size: 18px; color: var(--dim); white-space: nowrap; }
   #session:not(.chatmode) #meta { display: none; }
   /* A line between what is of this session (left) and Talk, which is of the app. */
   #msheet .row .check { color: #4f8ff7; font-size: 16px; }
@@ -242,6 +259,7 @@
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
   #working-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #working .dot { flex: none; width: 7px; height: 7px; }
+  #working-more { flex: none; font-size: 17px; line-height: 1; }
   #steps { display: flex; flex-direction: column; gap: 3px; padding: 0 0 8px 12px; margin-left: 3px; font-size: 13px; color: #6e6e6e; border-left: 1px solid color-mix(in srgb, var(--bg-work) 35%, transparent); }
   #steps div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #btw { padding: 14px; background: #1f1f1f; border: 1px solid color-mix(in srgb, var(--slate-hi, #8fa4c4) 40%, #2e2e2e); border-radius: 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -267,10 +285,11 @@
   #ask button.box.on { background: color-mix(in srgb, var(--done) 28%, #2a2a2a); }
   #ask button.box.on .tick { background: var(--done); border-color: var(--done); }
   #ask .answer { font-size: 14px; color: #ececec; overflow-wrap: anywhere; }
-  #chatbar { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px max(8px, calc(env(safe-area-inset-bottom) - 14px)); }
-  body.kb #chatbar { padding-bottom: 8px; }
-  #say { flex: 1; min-width: 0; height: 44px; max-height: 140px; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #ececec; background: #212121; border: 0;
-    border-radius: 22px; padding: 11px 16px; resize: none; outline: none; }
+  /* One round box: ＋ (a photo), the text, and send. */
+  #chatbar { flex: none; display: flex; align-items: flex-end; gap: 2px; margin: 8px 12px max(10px, calc(env(safe-area-inset-bottom) - 14px)); padding: 4px; background: #212121; border: 1px solid var(--line); border-radius: 27px; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
+  body.kb #chatbar { margin-bottom: 8px; }
+  #say { flex: 1; min-width: 0; height: 44px; max-height: 140px; font: 16px/1.4 -apple-system, system-ui, sans-serif; color: #ececec; background: none; border: 0;
+    padding: 11px 4px; resize: none; outline: none; }
   #chatbar button { flex: none; width: 44px; height: 44px; border: 0; border-radius: 22px; display: flex; align-items: center; justify-content: center; }
   #chat-photo { background: none; color: #9a9a9a; }
   #files { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 12px 0; }
@@ -313,11 +332,12 @@
   <div id="ask" class="hidden"></div>
   <div id="msheet" class="hidden"><div id="msheet-box"></div></div>
   <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
+  <div id="agents" class="hidden"><div id="agents-box"><div id="agents-top">Agents</div><div id="agents-rows"></div><div id="agents-steps"></div></div></div>
   <div id="goal" class="hidden"></div>
-  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span></div></div>
+  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span><span id="working-more" class="hidden" aria-hidden="true">›</span></div></div>
   <div id="files" class="hidden"></div>
   <div id="slash" class="hidden"></div>
-  <form id="chatbar"><button type="button" id="chat-photo" aria-label="Add a photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button><textarea id="say" rows="1" placeholder="Message" autocapitalize="sentences"></textarea><button type="submit" id="go" aria-label="Send">↑</button></form>
+  <form id="chatbar"><button type="button" id="chat-photo" aria-label="Add a photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><textarea id="say" rows="1" placeholder="Message" autocapitalize="sentences"></textarea><button type="submit" id="go" aria-label="Send">↑</button></form>
   <div id="keys"></div>
   <input type="file" id="photo" accept="image/*" multiple hidden>
 </div>
@@ -765,7 +785,7 @@ function showList(m) {
   for (const { n, y, top } of was.values()) {
     if (!inView(y)) continue;
     delete n.dataset.k;
-    n.style.cssText = `position: absolute; left: 10px; right: 10px; top: ${top}px; pointer-events: none;`;
+    n.style.cssText = `position: absolute; left: 14px; right: 14px; top: ${top}px; pointer-events: none;`;
     box.prepend(n);
     const a = move(n, [{ opacity: 1 }, { opacity: 0 }], 140, OUT);
     if (a) a.onfinish = () => n.remove(); else n.remove();
@@ -888,6 +908,7 @@ function startOpen(fresh = false, tries = 0) { // fresh: a new one (＋ New): Sh
   if (term) term.dispose();
   $("term").replaceChildren();
   chat = { items: [], from: -1, start: 0, busy: false, olderBusy: 0, loaded: false, pending: [], unqueued: new Map() };
+  $("agents").classList.add("hidden"); $("working-more").classList.add("hidden"); agentRows.clear(); $("agents-rows").replaceChildren(); // (another session's)
   scr = { sig: "" };
   $("session").classList.toggle("chatmode", chatMode);
   renderChat(true);
@@ -1151,6 +1172,9 @@ function gotChat(m) {
   if (!cur || m.id !== cur.id || m.error || m.stale) return; // (stale: for a session shown before)
   chat.readAt = chat.askedAt; // (a read asked for then: see the "Not sent" check)
   if (chat.bg !== !!m.bg || chat.working !== !!m.working || chat.bgText !== (m.bgText || "")) { chat.bg = !!m.bg; chat.working = !!m.working; chat.bgText = m.bgText || ""; scr.sig = ""; readScreen(); }
+  chat.agents = (Array.isArray(m.agents) ? m.agents : []).map((a) => ({ ...a, t0: Date.now() - a.ms }));
+  $("working-more").classList.toggle("hidden", !chat.agents.length);
+  agentsShow();
   if (m.reset) { chat.items = []; chat.start = m.start || 0; chat.unqueued.clear(); }
   if (m.def) chat.def = m.def;
   if ("live" in m) chat.live = m.live;
@@ -1498,7 +1522,70 @@ function showWorking() {
   appear($("steps"), stepsOpen && !!s.working);
   if (stepsOpen) $("steps").replaceChildren(...steps.slice(-30, -1).map((t) => el("div", "", t)));
 }
-$("working-line").onclick = () => { const box = $("chat"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
+$("working-line").onclick = () => {
+  if (chat.agents?.length) { agentsFill(); sheetOpen($("agents")); return; }
+  const box = $("chat"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
+// Claude's sub-agents (touch Working while there are some): what each does now and for how long; one that ended stays
+// a minute (failed: 5). A row stays the same element, so that only what changes in it fades. Under them, the steps of
+// this turn, which the line shows when there are no agents.
+const agentRows = new Map(); // agent id -> its row
+const lasted = (ms) => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m " + (s % 60) + "s" : Math.floor(s / 3600) + "h " + Math.floor((s % 3600) / 60) + "m"; };
+function agentsFill() {
+  const box = $("agents-rows"), list = chat.agents || [], keep = new Set(list.map((a) => a.id));
+  const put = (n, text, fade) => { if (n.textContent === text) return; const first = !n.textContent; n.textContent = text; if (fade && !first) move(n, [{ opacity: 0 }, { opacity: 1 }], 260); };
+  for (const [id, r] of agentRows) if (!keep.has(id)) { r.remove(); agentRows.delete(id); }
+  for (const a of list) {
+    let r = agentRows.get(a.id);
+    if (!r) {
+      r = el("div", "agent");
+      const what = el("div", "what"), sub = el("div", "sub");
+      sub.append(el("span", "doing"), el("span", "time"));
+      what.append(el("div", "name"), sub);
+      r.append(what, el("span", "mark"));
+      agentRows.set(a.id, r);
+      box.append(r);
+      if (!$("agents").classList.contains("hidden")) move(r, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }]);
+    }
+    const run = a.st === "running", mark = r.querySelector(".mark");
+    put(r.querySelector(".name"), a.desc || a.type);
+    put(r.querySelector(".doing"), [a.desc ? a.type : "", run ? a.last : a.st === "done" ? "done" : "failed"].filter(Boolean).join(" · ") || "starting", true);
+    put(r.querySelector(".time"), run ? " · " + lasted(Date.now() - a.t0) : " in " + lasted(a.ms));
+    if (r.dataset.st !== a.st) {
+      const was = r.dataset.st;
+      r.dataset.st = a.st;
+      mark.className = "mark" + (run || a.st === "done" ? "" : " failed");
+      mark.replaceChildren(run ? el("span", "dot working") : a.st === "done" ? "✓" : "✗");
+      if (was) move(mark, [SMALL, WHOLE], 260);
+    }
+  }
+  let k = chat.items.length;
+  while (k > 0 && chat.items[k - 1].who !== "me") k--;
+  const steps = scr.working ? chat.items.slice(k).filter((it) => it.who === "step").slice(-30) : [];
+  $("agents-steps").replaceChildren(...(steps.length ? [el("div", "group", "Steps"), ...steps.map((it) => el("div", "", it.t))] : []));
+}
+function agentsShow() { // (open: as it is now; the last agent gone: closed)
+  if ($("agents").classList.contains("hidden")) return;
+  if (chat.agents?.length) agentsFill(); else sheetClose($("agents"));
+}
+setInterval(agentsShow, 1000); // (the times)
+$("agents").onclick = (e) => { if (e.target === $("agents")) sheetClose($("agents")); };
+// Its top pulled down: closes with the finger.
+{
+  const top = $("agents-top"), box = $("agents-box");
+  let y0 = null, dy = 0;
+  top.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+  top.addEventListener("touchmove", (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); box.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    box.style.transform = "";
+    const from = { transform: `translateY(${dy}px)` };
+    if (dy > 60) leave($("agents"), () => [move($("agents"), [{ opacity: 1 }, { opacity: 0 }], 200, OUT), move(box, [from, { transform: "translateY(100%)" }], 200, OUT)]);
+    else if (dy) move(box, [from, { transform: "none" }], 200);
+  };
+  top.addEventListener("touchend", end);
+  top.addEventListener("touchcancel", end);
+}
 // Model and effort: their sheet, a row each; one touched is typed as /model or /effort (Claude Code saves it as the
 // default for new sessions too, as in the terminal).
 const MODELS = ["opus", "sonnet", "haiku", "fable"]; // (aliases: Claude resolves each to the newest model of its family)

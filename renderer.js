@@ -1579,7 +1579,7 @@ setInterval(() => {
     // reported them again).
     if (!byId.has(id) && !terms.has(id)) continue;
     const st = statusOf(id);
-    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || "", live[id]?.lastReply || 0]; // (last: when Claude last wrote, for a notification after a reply too quick to be seen working)
+    if (st) m[id] = [st, st === "done" && bgWork(id), bgActive(id), bgLabel(id), byId.get(id)?.title || "", live[id]?.lastReply || 0, live[id]?.agents || []]; // (5: when Claude last wrote, for a notification after a reply too quick to be seen working; 6: its sub-agents, for the phone's card)
   }
   const sig = JSON.stringify(m);
   if (sig !== statusSent) { statusSent = sig; window.api.statusReport(m); }
@@ -5752,6 +5752,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.482.0", items: [
+    "Phone: a card shows Claude's sub-agents: what each one does now, for how long, and when it is done. Touch the Working line (it ends with ›) to open it.",
+    "Phone: a calmer look: round buttons, more space in the list, Claude's replies in a serif font, and one rounded message box with ＋ for photos.",
+  ] },
   { v: "1.481.0", items: [
     "Phone: menus are small and open right beside what you touched, as on the Mac.",
     "Phone: the top bar is flat: no grey bar, lines or boxes.",

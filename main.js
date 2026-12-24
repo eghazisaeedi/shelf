@@ -4260,8 +4260,17 @@ function phoneConn(ws) {
     if (m.before === undefined) c.quiet = !(r.items || []).length;
     // Its status as the Mac's windows show it ([status, background work too]): for "Working in the background…".
     // (background: agents or shells running now, not only jobs scheduled for later; working: as the windows show it)
-    const w = shownStatus(id), bg = !!w && !!w[2], working = !!w && w[0] === "working", bgText = w && typeof w[3] === "string" ? w[3].slice(0, 80) : "";
-    say({ t: "chat", id, ...r, bg, working, bgText });
+    const w = shownStatus(id), working = !!w && w[0] === "working";
+    let bg = !!w && !!w[2], bgText = w && typeof w[3] === "string" ? w[3].slice(0, 80) : "";
+    // Its sub-agents, for the phone's card (see agentsShow in phone.html). No window has the session (a headless
+    // Shelf): read here, for a session of this computer (a host's would need ssh each time). ms: how long it has run,
+    // or ran (not its start: the phone's clock can differ).
+    if (!w && !row.host && Date.now() - (c.agentsAt || 0) > 3000) { c.agentsAt = Date.now(); c.agentsOf = id; try { c.agents = liveSessions(localConfig(panelById(row.panel)))[id]?.agents || []; } catch { c.agents = []; } }
+    const agents = (w ? (Array.isArray(w[6]) ? w[6] : []) : c.agentsOf === id ? c.agents || [] : []).slice(-30).map((a) => ({ id: String(a.id), type: String(a.type || "agent"), desc: String(a.desc || ""),
+      st: String(a.st), last: String(a.last || ""), ms: Math.max(0, (a.st === "running" ? Date.now() : a.endAt || Date.now()) - (a.at || Date.now())) }));
+    const running = agents.filter((a) => a.st === "running").length;
+    if (!w && running) { bg = true; bgText = `${running} agent${running > 1 ? "s" : ""}`; } // (as bgLabel in renderer.js)
+    say({ t: "chat", id, ...r, bg, working, bgText, agents });
   };
   const sayText = async (m) => {
     // The page waits for this answer (n: its number): no terminal here for it (just after it connected again, say),
