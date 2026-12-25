@@ -5752,6 +5752,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.488.0", items: [
+    "Chat, here and on the phone: the end of an agent or a background command shows once, not twice.",
+  ] },
   { v: "1.487.0", items: [
     "After a restart, a sub-agent that had finished just before no longer shows as running (\"1 agent\").",
   ] },
@@ -6510,9 +6513,10 @@ function cvRender(t, toEnd) {
   const lastMe = cv.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
   let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
-  const view = cvView(), thinks = view === "thinking" || view === "verbose", diffs = new Map();
+  const view = cvView(), thinks = view === "thinking" || view === "verbose", diffs = new Map(), ends = new Set();
   if (view !== "replies") for (const it of cv.items) if (it.who === "diff") diffs.set(it.id, it);
   for (let [i, it] of cv.items.entries()) {
+    if (it.task) { if (ends.has(it.task)) continue; ends.add(it.task); } // (a task's end: once, see taskEnd in main.js)
     if (it.who === "meta" || it.who === "diff") continue; // (meta: the model and effort; diff: with its step, see workNode)
     if (it.who === "step") { // (a run of them, with nothing else between: one line)
       if (view === "replies") continue;

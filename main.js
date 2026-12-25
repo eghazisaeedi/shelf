@@ -4730,7 +4730,7 @@ function chatItems(text) {
       tasksSeen.add(id);
       const kind = st === "completed" ? "taskdone" : /^(stopped|killed|cancelled)$/.test(st) ? "taskstop" : "taskfail";
       const t = plain((/<summary>([\s\S]*?)<\/summary>/.exec(m[1]) || [])[1]) || `Background task ${st}`;
-      out.push({ who: "event", kind, t: t.length > 600 ? t.slice(0, 599) + "…" : t, ts });
+      out.push({ who: "event", kind, t: t.length > 600 ? t.slice(0, 599) + "…" : t, task: id, ts }); // (task: read live, its records come in different reads: the chat shows the first)
     }
   };
   // A check-back Claude set (ScheduleWakeup, /loop): when, and why ({ due }: the chat adds the time, as the phone's
