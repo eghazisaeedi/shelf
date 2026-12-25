@@ -626,7 +626,7 @@ def subagents_of(path, c):
         end_at = 0
         if end:
             state, end_at = end["st"], end.get("at") or mtime
-        elif (aid in c["tasks"]) if bg else now - mtime < 10 * 60e3:
+        elif (aid in c["tasks"]) if bg else (now - mtime < 10 * 60e3 and mtime >= c["started_at"]):  # (not one of before this Claude started)
             state = "running"
         else:
             continue

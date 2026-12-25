@@ -595,7 +595,7 @@ function subagentsOf(file, c) {
     const end = c.agentEnd.get(id) || (!bg && ans ? { st: "done", at: ans } : null);
     let state, endAt = 0;
     if (end) { state = end.st; endAt = end.at || st.mtimeMs; }
-    else if (bg ? c.tasks.has(id) : now - st.mtimeMs < 10 * 60e3) state = "running";
+    else if (bg ? c.tasks.has(id) : now - st.mtimeMs < 10 * 60e3 && st.mtimeMs >= c.startedAt) state = "running"; // (not one of before this Claude started: its answer is in the part not read, see scanActivity)
     else continue;
     if (now - endAt > (state === "done" ? 60e3 : 5 * 60e3) && state !== "running") continue;
     out.push({ id, type: String(meta.agentType || "agent"), desc: String(meta.description || "").slice(0, 200), bg, st: state,

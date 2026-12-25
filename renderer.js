@@ -5752,6 +5752,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.487.0", items: [
+    "After a restart, a sub-agent that had finished just before no longer shows as running (\"1 agent\").",
+  ] },
   { v: "1.486.0", items: [
     "Chat, here and on the phone: all that Claude writes as it works stays, and the tool calls between its notes show as one line (\"Edited 2 files, ran 1 command +12 −1\"). Click it to see each step.",
     "Transcript view, at the bottom of the chat's ⋯ menu: Normal, Thinking (Claude's thinking too), Verbose (each step), or Replies only (the chat as it was before).",
