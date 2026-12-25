@@ -262,6 +262,16 @@
   #msheet .note.ctx { border-top: 0; margin-top: 0; padding: 8px 10px 2px; font-size: 13px; }
   #goal { display: flex; gap: 8px; align-items: baseline; font-size: 14px; color: color-mix(in srgb, var(--done) 75%, #dcdcdc); }
   #goal .ev-mark { color: var(--done); }
+  /* Claude's tool calls between its notes, as one line (see workNode). */
+  .work { font-size: .88em; color: #8a8a8a; }
+  .work-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; line-height: 1.6; }
+  .work-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .work-line.more { cursor: pointer; }
+  .work-line.more span { white-space: normal; }
+  .work-line b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .work-line b.add { color: var(--bg-work); } .work-line b.del { margin-left: -3px; color: var(--rose-hi); }
+  .work-line i { flex: none; font-style: normal; font-size: 1.15em; line-height: 1; }
+  .work-steps { margin: 4px 0 2px 3px; padding-left: 12px; border-left: 1px solid #3a3a3a; }
   /* Working, and Claude's current step; touched: the steps of this turn above it. */
   #working { color: #8a8a8a; font-size: 14px; }
   #working.idle #working-line { visibility: hidden; pointer-events: none; }
@@ -1239,7 +1249,7 @@ $("down").onclick = () => { // (from far up: most of the way at once, the last s
 // once per reply, instead of its end. (The key: your last message.) Returns true when it did. (As cvReplyTop on the Mac.)
 function replyTop(box, node, follow) {
   if (!node) return false;
-  const me = chat.items.findLast((it) => it.who === "me"), k = me ? `${me.ts}|${me.t}` : "";
+  const me = chat.items.findLast((it) => it.who === "me"), k = (me ? `${me.ts}|${me.t}` : "") + (chatView() === "replies" ? "" : node.dataset.ts);
   if (chat.topOf === k || node.offsetHeight < box.clientHeight - 40) return false;
   chat.topOf = k;
   if (!follow) return false;
@@ -1418,6 +1428,42 @@ function copyButtons(d) {
     box.append(pre, b);
   }
 }
+// How much of Claude's work the chat shows (as Claude's desktop app: Transcript view, in the ⋯ menu). normal: all its
+// notes, and the tool calls between them as one line; thinking: its thinking too; verbose: each tool call, and its
+// thinking; replies: only the last text of each turn (the chat before 1.486).
+const VIEWS_OF = [["normal", "Normal"], ["thinking", "Thinking"], ["verbose", "Verbose"], ["replies", "Replies only"]];
+// A run of tool calls in words: "Edited 2 files, ran 1 command".
+function workText(steps) {
+  const n = {}, files = {};
+  for (const s of steps) { const k = s.k || "tool"; n[k] = (n[k] || 0) + 1; if (s.f) (files[k] ??= new Set()).add(s.f); }
+  const c = (k) => files[k]?.size || n[k], many = (k, one) => c(k) + " " + one + (c(k) > 1 ? "s" : "");
+  const out = [n.edit && "edited " + many("edit", "file"), n.read && "read " + many("read", "file"), n.search && "searched the code", n.run && "ran " + many("run", "command"),
+    n.web && "searched the web", n.fetch && "fetched " + many("fetch", "page"), n.agent && "started " + many("agent", "agent"), n.skill && "used " + many("skill", "skill"),
+    n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
+  return out[0].toUpperCase() + out.slice(1);
+}
+// That line in the chat; a click shows its steps. One step only: the step itself. all: the steps, with no line (verbose).
+// diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
+function workNode(steps, diffs, open, all, after) {
+  const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
+  const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
+  const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
+  const draw = () => {
+    if (steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
+    const list = el("div", "work-steps");
+    if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
+    if (all) return box.replaceChildren(list);
+    const top = line(workText(steps), steps);
+    top.classList.add("more");
+    top.append(el("i", "", open.has(key) ? "⌄" : "›"));
+    top.onclick = () => { if (open.has(key)) open.delete(key); else open.add(key); after(draw); };
+    box.replaceChildren(top, ...(open.has(key) ? [list] : []));
+  };
+  draw();
+  return box;
+}
+let openWork = new Set(), saidNodes = new WeakMap(); // (the lines opened; Claude's texts as drawn)
+const chatView = () => { const v = saved("view"); return VIEWS_OF.some(([k]) => k === v) ? v : "normal"; };
 function renderChat(toEnd) {
   const box = $("chat");
   // Text selected in it (to copy): not drawn again under it (that took the selection away); once it is let go.
@@ -1431,8 +1477,16 @@ function renderChat(toEnd) {
   const lastMe = chat.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
   let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
+  const view = chatView(), thinks = view === "thinking" || view === "verbose", diffs = new Map();
+  if (view !== "replies") for (const it of chat.items) if (it.who === "diff") diffs.set(it.id, it);
   for (let [i, it] of chat.items.entries()) {
-    if (it.who === "step" || it.who === "meta") continue; // (steps: under Working, see showWorking; meta: the model and effort, at the top)
+    if (it.who === "meta" || it.who === "diff") continue; // (meta: the model and effort; diff: with its step, see workNode)
+    if (it.who === "step") { // (a run of them, with nothing else between: one line)
+      if (view === "replies") continue;
+      const last = shown[shown.length - 1];
+      if (last?.who === "work") last.steps.push(it); else shown.push({ who: "work", steps: [it] });
+      continue;
+    }
     if (it.who === "me" && chat.takenBack?.has(`${it.ts}|${it.t}`)) { backAt = i; continue; } // (stopped and put back in the box: see takenBack; its "Interrupted" too)
     if (it.kind === "interrupt" && backAt >= 0 && !chat.items.slice(backAt + 1, i).some((x) => x.who === "me" || x.who === "claude")) continue;
     // Messages waiting while Claude works (sent here, on the Mac, or in the terminal): last, "Queued", until they go.
@@ -1441,25 +1495,30 @@ function renderChat(toEnd) {
     if (it.who === "unqueued") { const q = it.t ? queue.indexOf(it.t) : 0; if (q >= 0) queue.splice(q, 1); continue; } // (no text: the first)
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
     // A turn with no text of Claude's, only thinking: its last thinking, at its end (see chatItems in main.js).
-    if (it.who === "thought") { seg.thought = it; continue; }
+    if (it.who === "thought") { if (thinks) { seg.said = true; shown.push(it); } else seg.thought = it; continue; }
     if (it.who === "turnend") { const th = !seg.said && seg.thought; seg = {}; if (!th) continue; it = th; }
     if (it.who === "me") seg = {};
     if (it.who === "claude") seg.said = true;
-    // (Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
+    // (Replies only. Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
     const prev = shown[shown.length - 1], said = (x) => x?.who === "claude" || x?.who === "thought";
-    if (said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
+    if (view === "replies" && said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
+  // (one step so far, and Claude at it: the Working line says it)
+  if (scr.working && shown[shown.length - 1]?.who === "work" && shown[shown.length - 1].steps.length === 1) shown.pop();
   const lastShown = shown[shown.length - 1];
   const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && chat.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return evNode(it);
+    if (it.who === "work") return workNode(it.steps, diffs, openWork, view === "verbose", (draw) => { const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; draw(); if (end) box.scrollTop = box.scrollHeight; });
+    const made = saidNodes.get(it); // (Claude's text: the same element again, not made anew at each change)
+    if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "msg me" : it.who === "thought" ? "msg sum" : "msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see meText)
     if (it.who === "me" && it.imgs?.length) { thumbs(d, it.imgs, it.ref); meText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
     else if (it.who === "me") meText(d, it.t);
-    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); }
+    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); d.dataset.ts = it.ts; saidNodes.set(it, d); }
     return d;
   });
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
@@ -1670,10 +1729,11 @@ $("meta").onclick = (e) => {
   // How full its context is, as Claude's status line says (sessions Shelf started).
   const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
   const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
+  const vrow = ([k, name]) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", chatView() === k ? "✓" : "")); r.onclick = () => { menuClose($("msheet")); saved("view", k); renderChat(); move($("chat"), [{ opacity: 0 }, { opacity: 1 }]); }; return r; };
   $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [other(now.model)] : []),
     ...MODELS.map((f) => row(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
-    el("div", "note", "Model and effort: for this session only."));
+    el("div", "note", "Model and effort: for this session only."), el("div", "group", "Transcript view"), ...VIEWS_OF.map(vrow));
   menuOpen($("msheet"), $("meta"));
 };
 $("msheet").onclick = (e) => { if (e.target === $("msheet")) menuClose($("msheet")); };

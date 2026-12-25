@@ -4659,7 +4659,7 @@ ipcMain.handle("chat-view-set", (_e, on) => {
 });
 
 // A transcript's lines as the chat view shows them (the phone's and a window's): what you wrote ({ who: "me" }) and
-// what Claude wrote ({ who: "claude" }); its tool calls as steps ({ who: "step" }, shown while it works); what happens
+// what Claude wrote ({ who: "claude" }); its tool calls as steps ({ who: "step" }), and the lines an edit changed ({ who: "diff" }); what happens
 // that matters ({ who: "event", kind }): a command's output (/goal: "Goal set: …"), a goal met, an interrupt, a
 // compaction, Claude Code's recap, an error; and the messages waiting while Claude works ({ who: "queued" }, and
 // { who: "unqueued" } when one leaves the queue). Not tool output, Claude's thinking, its sub-agents, or reminders.
@@ -4806,7 +4806,7 @@ function chatItems(text) {
     if (e.isMeta || e.isCompactSummary || e.isVisibleInTranscriptOnly || !e.message) continue;
     const texts = (b) => (typeof b === "string" ? b : Array.isArray(b) ? b.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "");
     if (e.type === "user") {
-      if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) continue;
+      if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) { const d = editLines(e, body); if (d) out.push({ who: "diff", t: "", ...d, ts }); continue; }
       if (typeof body === "string" && body.startsWith("<task-notification>")) { taskEnd(body, ts); continue; }
       let t = texts(body).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content[^>]*>/g, "").trim();
       // Claude Code's own records (a command's output, a ! command, a slash command) start with its tags. A message that
@@ -4842,11 +4842,24 @@ function chatItems(text) {
           const min = Math.round(sec / 60), when = min >= 60 ? "1 hour" : min + " min";
           wake = { prompt: String(i.prompt || "").trim(), due: ts + sec * 1000 };
           out.push({ who: "event", kind: "wake", t: `Will check back in ${when}` + (i.reason ? ": " + plain(i.reason).slice(0, 300) : ""), due: wake.due, ts });
-        } else if (x.type === "tool_use") { const label = stepLabel(x.name, x.input || {}); if (label) out.push({ who: "step", t: label, ts }); }
+        } else if (x.type === "tool_use") { const label = stepLabel(x.name, x.input || {}); if (label) out.push({ who: "step", t: label, k: STEP_KIND[x.name] || "tool", f: String(x.input?.file_path || x.input?.notebook_path || "").slice(-300), id: x.id, ts }); }
       }
     }
   }
   return out;
+}
+// What a tool call is, for the line that sums up a run of them in the chat ("Edited 2 files, ran 1 command": see
+// workText in renderer.js); others count as tools.
+const STEP_KIND = { Read: "read", Edit: "edit", MultiEdit: "edit", NotebookEdit: "edit", Write: "edit", Bash: "run", Grep: "search", Glob: "search",
+  WebFetch: "fetch", WebSearch: "web", Agent: "agent", Task: "agent", TodoWrite: "todo", TaskCreate: "todo", TaskUpdate: "todo", Skill: "skill" };
+// The lines an edit added and removed, from its result in the transcript ({ id: its call's, a, d }); null for another tool.
+function editLines(e, body) {
+  const x = e.toolUseResult, id = body.find((b) => b && b.type === "tool_result")?.tool_use_id;
+  if (!id || !isMap(x) || !Array.isArray(x.structuredPatch)) return null;
+  if (x.type === "create" && !x.structuredPatch.length) { const c = String(x.content || ""); return { id, a: c ? c.replace(/\n$/, "").split("\n").length : 0, d: 0 }; }
+  let a = 0, d = 0;
+  for (const h of x.structuredPatch) for (const l of Array.isArray(h?.lines) ? h.lines : []) { if (l[0] === "+") a++; else if (l[0] === "-") d++; }
+  return { id, a, d };
 }
 // A tool call as one short line, for the steps the phone's chat shows while Claude works ("Edit phone.html", "Ran
 // the tests"). None for a question to you (the chat shows it as buttons).

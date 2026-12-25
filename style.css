@@ -686,10 +686,22 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the chat's width: no sideways scrolling) */ font: 12px/1.45 "SF Mono", Menlo, monospace; }
 .cv-msg code { font: 12.5px var(--mono); color: var(--code); background: #242424; border-radius: 4px; padding: 1px 4px; }
 .cv-empty { color: var(--dim); text-align: center; font-size: 13px; padding: 12px; }
+/* Claude's tool calls between its notes, as one line (see workNode in renderer.js). */
+.cv-col .work { font-size: .88em; color: #8a8a8a; }
+.cv-col .work-line { display: flex; align-items: baseline; gap: 7px; min-width: 0; line-height: 1.6; }
+.cv-col .work-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-col .work-line.more { cursor: pointer; }
+.cv-col .work-line.more span { white-space: normal; }
+.cv-col .work-line b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
+.cv-col .work-line b.add { color: var(--bg-work); } .cv-col .work-line b.del { margin-left: -3px; color: var(--rose-hi); }
+.cv-col .work-line i { flex: none; font-style: normal; font-size: 1.15em; line-height: 1; }
+.cv-col .work-steps { margin: 4px 0 2px 3px; padding-left: 12px; border-left: 1px solid #3a3a3a; }
+.cv-col .work-line.more:hover { color: var(--fg); }
 .cv-working { color: #8a8a8a; font-size: 13px; }
 .cv-working.idle .cv-working-line { visibility: hidden; pointer-events: none; }
 .cv-working-line { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 22px; }
-.cv-working-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-working-count { flex: none; margin-left: -8px; white-space: pre; }
+.cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-working .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .cv-working .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
 .cv-working .dot.background { background: var(--logo-1); }
@@ -765,7 +777,7 @@ body.resizing .xterm { pointer-events: none; }
 /* The model and effort, next to the box, and their menu. */
 .cv-meta { flex: none; height: 38px; min-width: 38px; padding: 0 10px; border-radius: 19px; border: 1px solid #2b2b2b; background: #1b1b1b; color: var(--dim); font: 16px var(--font); cursor: pointer; white-space: nowrap; }
 .cv-meta:hover { color: var(--fg); border-color: color-mix(in srgb, var(--slate-hi) 40%, #2b2b2b); }
-.cv-menu { position: absolute; z-index: 20; min-width: 170px; padding: 6px; background: #1f1f1f; border: 1px solid #333333; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); display: flex; flex-direction: column; }
+.cv-menu { position: absolute; z-index: 20; min-width: 170px; overflow-y: auto; box-sizing: border-box; padding: 6px; background: #1f1f1f; border: 1px solid #333333; border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); display: flex; flex-direction: column; }
 .cv-menu-head { padding: 8px 10px 4px; font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--sand-hi); letter-spacing: .08em; }
 .cv-menu-ctx { padding: 6px 12px 4px; font-size: 12px; color: var(--dim); }
 .cv-menu-sep { height: 1px; margin: 6px 4px; background: #333333; }

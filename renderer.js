@@ -5752,6 +5752,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.486.0", items: [
+    "Chat, here and on the phone: all that Claude writes as it works stays, and the tool calls between its notes show as one line (\"Edited 2 files, ran 1 command +12 −1\"). Click it to see each step.",
+    "Transcript view, at the bottom of the chat's ⋯ menu: Normal, Thinking (Claude's thinking too), Verbose (each step), or Replies only (the chat as it was before).",
+    "The chat's Working line always shows how many agents and shells run, also after a long step.",
+  ] },
   { v: "1.485.0", items: [
     "Phone: the › that opens the agents card is right after the text of the Working line, and the number of agents always shows, also after a long step.",
   ] },
@@ -6011,8 +6016,8 @@ function cvFocus(id) {
 function cvMake(id, t) {
   const root = el("div", "cv"), list = el("div", "cv-list"), col = el("div", "cv-col");
   const btw = el("div", "cv-ask cv-btw hidden"), panel = el("div", "cv-ask cv-panel hidden"), ask = el("div", "cv-ask hidden"), working = el("div", "cv-working idle"), steps = el("div", "cv-steps hidden"), goal = el("div", "cv-goal hidden");
-  const line = el("div", "cv-working-line"), wdot = el("span", "dot working"), wtext = el("span", "cv-working-text", "Working…");
-  line.append(wdot, wtext);
+  const line = el("div", "cv-working-line"), wdot = el("span", "dot working"), wtext = el("span", "cv-working-text", "Working…"), wcount = el("span", "cv-working-count");
+  line.append(wdot, wtext, wcount);
   working.append(steps, line);
   list.append(col);
   const bar = el("form", "cv-bar"), ta = el("textarea"), go = el("button", "cv-go", "↑"), filesRow = el("div", "cv-files hidden");
@@ -6032,7 +6037,7 @@ function cvMake(id, t) {
   down.onclick = () => { list.scrollTop = list.scrollHeight; };
   root.append(list, filesRow, bar, down);
   t.el.querySelector(".term-body").append(root);
-  const cv = t.cv = { root, list, col, ask, btw, panel, working, steps, line, wdot, wtext, ta, go, goal,
+  const cv = t.cv = { root, list, col, ask, btw, panel, working, steps, line, wdot, wtext, wcount, ta, go, goal,
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
   // The first message, typed on the new-session page (Claude starts with it): on its way at once, as one typed here;
   // its conversation shows it only once Claude has written it (on a host, some seconds later).
@@ -6311,14 +6316,22 @@ function cvMetaMenu(t, anchor) {
   // How full its context is, as Claude's status line says (sessions Shelf started: see STATUS_SH in main.js).
   const ctx = t.cv.live?.ctx;
   if (ctx) menu.append(el("div", "cv-menu-ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${cvTokens(ctx.used)} of ${cvTokens(ctx.size)})` : "")), sep());
+  const vitem = ([k, name]) => {
+    const on = cvView() === k, b = el("button", on ? "on" : "");
+    b.append(el("span", "cv-menu-check", on ? "✓" : ""), name);
+    b.type = "button";
+    b.onclick = () => { menu.remove(); try { localStorage.setItem("chatDetail", k); } catch {} cvAllAgain(); t.cv.ta.focus(); };
+    return b;
+  };
   menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !CV_MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [cvMenuOther(now.model)] : []),
     ...CV_MODELS.map((f) => item(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
     sep(), el("div", "cv-menu-head", "Effort"), ...CV_EFFORTS.map((x) => item(x, now.effort === x, "/effort " + x, now.guess.effort)),
-    sep(), el("div", "cv-menu-note", "Model and effort: for this session only."));
+    sep(), el("div", "cv-menu-note", "Model and effort: for this session only."), sep(), el("div", "cv-menu-head", "Transcript view"), ...VIEWS_OF.map(vitem));
   t.cv.root.append(menu);
   const r = anchor.getBoundingClientRect(), box = t.cv.root.getBoundingClientRect();
   menu.style.left = Math.max(8, r.left - box.left) + "px";
   menu.style.bottom = box.bottom - r.top + 6 + "px";
+  menu.style.maxHeight = r.top - box.top - 14 + "px";
   setTimeout(() => document.addEventListener("click", function off(e) { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener("click", off); } }), 0);
 }
 // Commands to complete when the box starts with "/" (a short list, the ones that make sense in a chat): a menu above the
@@ -6380,7 +6393,7 @@ function cvDown(cv) {
 // once per reply, instead of its end. (The key: your last message.) Returns true when it did.
 function cvReplyTop(st, list, items, node, follow) {
   if (!node) return false;
-  const me = items.findLast((it) => it.who === "me"), k = me ? `${me.ts}|${me.t}` : "";
+  const me = items.findLast((it) => it.who === "me"), k = (me ? `${me.ts}|${me.t}` : "") + (cvView() === "replies" ? "" : node.dataset.ts);
   if (st.topOf === k || node.offsetHeight < list.clientHeight - 40) return false;
   st.topOf = k;
   if (!follow) return false;
@@ -6441,8 +6454,46 @@ function cvOlder(id, t) {
     cvOlder(id, t);
   }, () => { cv.olderBusy = 0; });
 }
-// Of each turn (from one message of yours to the next) only Claude's last text: its notes as it works give way to
-// its answer. Its steps show under Working (see cvWorking).
+// How much of Claude's work the chat shows (as Claude's desktop app: Transcript view, in the ⋯ menu). normal: all its
+// notes, and the tool calls between them as one line; thinking: its thinking too; verbose: each tool call, and its
+// thinking; replies: only the last text of each turn (the chat before 1.486).
+const VIEWS_OF = [["normal", "Normal"], ["thinking", "Thinking"], ["verbose", "Verbose"], ["replies", "Replies only"]];
+// A run of tool calls in words: "Edited 2 files, ran 1 command".
+function workText(steps) {
+  const n = {}, files = {};
+  for (const s of steps) { const k = s.k || "tool"; n[k] = (n[k] || 0) + 1; if (s.f) (files[k] ??= new Set()).add(s.f); }
+  const c = (k) => files[k]?.size || n[k], many = (k, one) => c(k) + " " + one + (c(k) > 1 ? "s" : "");
+  const out = [n.edit && "edited " + many("edit", "file"), n.read && "read " + many("read", "file"), n.search && "searched the code", n.run && "ran " + many("run", "command"),
+    n.web && "searched the web", n.fetch && "fetched " + many("fetch", "page"), n.agent && "started " + many("agent", "agent"), n.skill && "used " + many("skill", "skill"),
+    n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
+  return out[0].toUpperCase() + out.slice(1);
+}
+// That line in the chat; a click shows its steps. One step only: the step itself. all: the steps, with no line (verbose).
+// diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
+function workNode(steps, diffs, open, all, after) {
+  const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
+  const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
+  const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
+  const draw = () => {
+    if (steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
+    const list = el("div", "work-steps");
+    if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
+    if (all) return box.replaceChildren(list);
+    const top = line(workText(steps), steps);
+    top.classList.add("more");
+    top.append(el("i", "", open.has(key) ? "⌄" : "›"));
+    top.onclick = () => { if (open.has(key)) open.delete(key); else open.add(key); after(draw); };
+    box.replaceChildren(top, ...(open.has(key) ? [list] : []));
+  };
+  draw();
+  return box;
+}
+const cvSaid = new WeakMap(); // Claude's texts as drawn (item -> element)
+const cvView = () => { let v = ""; try { v = localStorage.getItem("chatDetail"); } catch {} return VIEWS_OF.some(([k]) => k === v) ? v : "normal"; };
+function cvAllAgain() { for (const t of terms.values()) if (t.cv) cvRender(t); }
+addEventListener("storage", (e) => { if (e.key === "chatDetail") cvAllAgain(); }); // (chosen in another window)
+// The conversation, as much of it as Transcript view says. In Replies only: of each turn (from one message of yours to
+// the next) Claude's last text; its notes as it works give way to its answer.
 function cvRender(t, toEnd) {
   const cv = t.cv;
   if (!cv) return;
@@ -6456,8 +6507,16 @@ function cvRender(t, toEnd) {
   const lastMe = cv.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
   let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
+  const view = cvView(), thinks = view === "thinking" || view === "verbose", diffs = new Map();
+  if (view !== "replies") for (const it of cv.items) if (it.who === "diff") diffs.set(it.id, it);
   for (let [i, it] of cv.items.entries()) {
-    if (it.who === "step" || it.who === "meta") continue; // (meta: the model and effort, shown by the box)
+    if (it.who === "meta" || it.who === "diff") continue; // (meta: the model and effort; diff: with its step, see workNode)
+    if (it.who === "step") { // (a run of them, with nothing else between: one line)
+      if (view === "replies") continue;
+      const last = shown[shown.length - 1];
+      if (last?.who === "work") last.steps.push(it); else shown.push({ who: "work", steps: [it] });
+      continue;
+    }
     if (it.who === "me" && cv.takenBack?.has(`${it.ts}|${it.t}`)) { backAt = i; continue; } // (stopped and put back in the box: see cvTakenBack; its "Interrupted" too)
     if (it.kind === "interrupt" && backAt >= 0 && !cv.items.slice(backAt + 1, i).some((x) => x.who === "me" || x.who === "claude")) continue;
     if (it.kind === "interrupt" && i > lastMe && !cv.pending.length) continue; // (the Working line says so, see cvWorking)
@@ -6466,25 +6525,30 @@ function cvRender(t, toEnd) {
     if (it.who === "unqueued") { const i = it.t ? queue.indexOf(it.t) : 0; if (i >= 0) queue.splice(i, 1); continue; } // (no text: the first)
     if (it.who === "me") { const i = queue.indexOf(it.t); if (i >= 0) queue.splice(i, 1); } // (it went to Claude)
     // A turn with no text of Claude's, only thinking: its last thinking, at its end (see chatItems in main.js).
-    if (it.who === "thought") { seg.thought = it; continue; }
+    if (it.who === "thought") { if (thinks) { seg.said = true; shown.push(it); } else seg.thought = it; continue; }
     if (it.who === "turnend") { const th = !seg.said && seg.thought; seg = {}; if (!th) continue; it = th; }
     if (it.who === "me") seg = {};
     if (it.who === "claude") seg.said = true;
-    // (Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
+    // (Replies only. Claude's: the last of a turn; a thinking one after a reply, no message of yours between, a wakeup's say: both)
     const prev = shown[shown.length - 1], said = (x) => x?.who === "claude" || x?.who === "thought";
-    if (said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
+    if (view === "replies" && said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
+  // (one step so far, and Claude at it: the Working line says it)
+  if (cv.scr.working && shown[shown.length - 1]?.who === "work" && shown[shown.length - 1].steps.length === 1) shown.pop();
   const lastShown = shown[shown.length - 1];
   const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && cv.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return cvEvent(it);
+    if (it.who === "work") return workNode(it.steps, diffs, cv.openWork ??= new Set(), view === "verbose", (draw) => { const end = cvAtEnd(cv); draw(); if (end) cv.list.scrollTop = cv.list.scrollHeight; });
+    const made = cvSaid.get(it); // (Claude's text: the same element again, not made anew at each change)
+    if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "cv-msg me" : it.who === "thought" ? "cv-msg sum" : "cv-msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
     if (it.who === "me" && it.imgs?.length) { cvThumbs(t, d, it.imgs, it.ref); cvMeText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
     else if (it.who === "me") cvMeText(d, it.t);
-    else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); }
+    else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); d.dataset.ts = it.ts; cvSaid.set(it, d); }
     return d;
   });
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
@@ -6686,6 +6750,7 @@ function cvMd(text, linkAttrs = "") {
 // work runs; clicked, the steps since your last message above it.
 function cvWorking(t) {
   const cv = t.cv, s = cv.scr;
+  cv.wcount.textContent = "";
   let k = cv.items.length;
   while (k > 0 && cv.items[k - 1].who !== "me") k--;
   // Interrupted: stopped from here (Esc, ■: at once, while Claude's screen still says it works), or its conversation
@@ -6711,8 +6776,9 @@ function cvWorking(t) {
   cv.wdot.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
   const steps = cv.items.slice(k).filter((it) => it.who === "step").map((it) => it.t);
   const id = cvKey(t), more = id ? bgLabel(id) : ""; // (its sub-agents and shells running: see bgLabel)
-  cv.wtext.textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background · " + more : "Working in the background…")
-    : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…") + (more ? " · " + more : "");
+  cv.wtext.textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
+    : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…");
+  if (more && !stopped && (bg || !s.compacting)) cv.wcount.textContent = " · " + more; // (on its own: a long step is cut short, not the count)
   if (!s.working) cv.stepsOpen = false;
   cv.steps.classList.toggle("hidden", !cv.stepsOpen);
   if (cv.stepsOpen) cv.steps.replaceChildren(...steps.slice(-30, -1).map((x) => el("div", "", x)));
