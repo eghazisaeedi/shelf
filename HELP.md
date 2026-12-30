@@ -228,12 +228,14 @@ A session can show as a chat, as on the phone. With **Chat view** on (in **Setti
 - **Transcript view** in the **⋯** menu sets how much shows, for all sessions in the windows of this Mac (the phone has its own): **Normal** (as above), **Thinking** (Claude's thinking too), **Verbose** (each step, and Claude's thinking), or **Replies only** (only Claude's last text of each turn, with no steps).
 - When a turn ends with no reply text (only thinking, as the terminal's "· summary"), its thinking shows instead, dimmed. Scroll up for earlier messages.
 - A reply taller than the chat shows from its start: read down. **↓** (bottom right) goes to the end.
-- While Claude works, **Working ·** and its current step show. Click it to see the steps since your last message. When only background work runs, **Working in the background…** shows.
+- When you send a message, it goes to the top of the chat, and Claude's reply fills in under it.
+- While Claude works, its current step and the time it has worked show, for example **Reading main.js 5s** (the phone shows the step only). Click it to see the steps since your last message. When only background work runs, **Working in the background…** shows.
 - When you stop Claude (■, Esc in the chat, or Esc in the terminal), the line says **Interrupted**, with a red dot, until your next message.
 - When you stop Claude before it starts on your message, Claude gives the message back: it goes into the box again, to change or send again.
 - When sub-agents or shells run, the Working line counts them, for example **Working in the background · 2 agents, 1 shell**.
 - The **⋯** menu starts with how full the context of the session is, for example **Context: 4% used (43k of 1M)** (for sessions that Shelf started).
-- A code block in a reply has **Copy** at its top right (it shows when you point at the block): it copies all of the block.
+- A code block in a reply has **Copy** at its top right (it shows when you point at the block): it copies all of the block. Its language shows at its top left, and common languages have colors.
+- The copy button under a reply copies all of its text. It shows when Claude is done.
 - A shell command (`! <command>`) shows as your message, and its output as a line under it.
 - ⌘-click a file path in a message (for example `main.js:120`) to open it in the file panel. ⌘⌥-click it to see its changes. This works as in the terminal.
 - A side question (`/btw`) shows as a card with its answer, until you click **Close** (or push Esc in the box) or send a message. The Cockpit's own `/btw` questions do not show: Shelf closes their box.

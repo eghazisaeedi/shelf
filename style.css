@@ -652,10 +652,10 @@ body.resizing .xterm { pointer-events: none; }
 .term .cv { display: none; position: absolute; inset: 0; z-index: 5; flex-direction: column; background: var(--bg); font: 14px/1.55 var(--font); color: #cccccc; } /* (#cccccc: the text color of Settings > Colors, as in the terminal) */
 .term.chat-on .cv { display: flex; }
 .term.chat-on .xterm { visibility: hidden; }
-.cv-list { flex: 1; min-height: 0; overflow-y: auto; }
+.cv-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; } /* (the scroll bar's room always kept, on both sides: your messages stay in line with the box) */
 .cv-list::-webkit-scrollbar { width: 8px; }
 .cv-list::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
-.cv-col { max-width: 1100px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+.cv-col { max-width: 816px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
 .cv-msg { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .cv-msg.me { align-self: flex-end; max-width: 80%; padding: 8px 13px; background: color-mix(in srgb, var(--slate) 45%, var(--bg)); color: #cccccc; border-radius: 16px 16px 4px 16px; }
 .cv-msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
@@ -685,6 +685,18 @@ body.resizing .xterm { pointer-events: none; }
 .cv-copy:hover { color: var(--fg); }
 .cv-msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the chat's width: no sideways scrolling) */ font: 12px/1.45 "SF Mono", Menlo, monospace; }
 .cv-msg code { font: 12.5px var(--mono); color: var(--code); background: #242424; border-radius: 4px; padding: 1px 4px; }
+/* A code block's language (at its top left) and colors (see cvCode in renderer.js). */
+.cv-lang { position: absolute; top: 7px; left: 10px; font-size: 11px; color: var(--dim); user-select: none; }
+.cv-msg pre[data-lang] { padding-top: 28px; }
+.cv-msg pre .t-note { color: var(--dim); } .cv-msg pre .t-str { color: var(--sage-hi); } .cv-msg pre .t-num { color: var(--peach); }
+.cv-msg pre .t-key { color: var(--lavender-hi); } .cv-msg pre .t-call { color: var(--slate-hi); }
+.cv-msg pre .t-add { color: var(--bg-work); } .cv-msg pre .t-del { color: var(--rose-hi); }
+/* Under the last text of a turn: its copy button. */
+.cv-acts { display: none; margin: 6px 0 0 -5px; }
+.cv-msg.final > .cv-acts { display: flex; }
+.cv.busy .cv-msg.now > .cv-acts { visibility: hidden; }
+.cv-acts button { width: 26px; height: 24px; display: flex; align-items: center; justify-content: center; padding: 0; color: var(--dim); background: none; border: 0; border-radius: 6px; cursor: pointer; font-size: 12px; }
+.cv-acts button:hover { color: var(--fg); background: var(--hover); }
 .cv-empty { color: var(--dim); text-align: center; font-size: 13px; padding: 12px; }
 /* Claude's tool calls between its notes, as one line (see workNode in renderer.js). */
 .cv-col .work { font-size: .88em; color: #8a8a8a; }
@@ -701,6 +713,9 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working.idle .cv-working-line { visibility: hidden; pointer-events: none; }
 .cv-working-line { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 22px; }
 .cv-working-count { flex: none; margin-left: -8px; white-space: pre; }
+.cv-working-time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.cv-working-time:empty { display: none; }
+.cv-space { flex: none; }
 .cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-working .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .cv-working .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
@@ -719,7 +734,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-ask button:hover { background: #333333; }
 .cv-ask button.first { background: color-mix(in srgb, var(--done) 80%, #000); color: #ffffff; font-weight: 600; }
 .cv-ask button.first:hover { background: var(--done); }
-.cv-bar { flex: none; display: flex; align-items: flex-end; gap: 8px; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 6px 20px 12px; }
+.cv-bar { flex: none; display: flex; align-items: flex-end; gap: 8px; max-width: 816px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 6px 20px 12px; }
 /* (its height: one line at the chat's text size, as grow() in cvMake sets it, so the first key does not move it) */
 .cv-bar textarea { flex: 1; min-width: 0; height: round(calc(1.4em + 20px), 1px); max-height: 200px; box-sizing: border-box; padding: 9px 14px; font: 14px/1.4 var(--font);
   color: var(--fg); background: #212121; border: 1px solid #2b2b2b; border-radius: 19px; resize: none; outline: none; overflow-y: hidden; }
@@ -731,7 +746,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg.me.lost { opacity: .8; cursor: pointer; }
 .cv-wait { margin-top: 4px; font-size: 12px; color: var(--dim); }
 .cv-lost { margin-top: 4px; font-size: 12px; color: #d08770; }
-.cv-files { flex: none; display: flex; flex-wrap: wrap; gap: 8px; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 4px 20px 0; }
+.cv-files { flex: none; display: flex; flex-wrap: wrap; gap: 8px; max-width: 816px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 4px 20px 0; }
 .cv-file { position: relative; display: flex; align-items: center; height: 56px; border-radius: 8px; background: #242424; border: 1px solid #2e2e2e; overflow: hidden; }
 .cv-file img { height: 100%; max-width: 120px; object-fit: cover; display: block; }
 .cv-file-name { padding: 0 26px 0 10px; font-size: 12px; color: var(--fg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -761,7 +776,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg:not(.me) { white-space: normal; line-height: 1.6; }
 .cv-msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking, as the terminal's "· summary") */
 .cv-msg:not(.me) p { margin: 0 0 .75em; }
-.cv-msg:not(.me) > :last-child, .cv-msg:not(.me) li > :last-child { margin-bottom: 0; }
+.cv-msg:not(.me) > :last-child, .cv-msg:not(.me) > :has(+ .cv-acts), .cv-msg:not(.me) li > :last-child { margin-bottom: 0; }
 .cv-msg:not(.me) :is(ul, ol) { margin: 0 0 .75em; padding-left: 1.4em; }
 .cv-msg:not(.me) li { margin: .2em 0; }
 .cv-msg:not(.me) li::marker { color: var(--peach); }
@@ -828,7 +843,7 @@ body.resizing .xterm { pointer-events: none; }
 /* ---------- cleaner look (test) ---------- */
 /* More room: a narrower text column, more space between turns, taller sidebar rows. */
 .cv-col { padding: 24px 28px 12px; gap: 16px; }
-.cv-bar { padding: 8px 28px 16px; }
+.cv-bar { padding: 8px 28px 16px; width: calc(100% - 16px); } /* (16px: the room of the chat's scroll bar, on both sides) */
 .cv-msg.me { margin-top: 18px; }
 .cv-msg.me:first-child { margin-top: 0; }
 .cv-msg:not(.me) { line-height: 1.65; }

@@ -5752,6 +5752,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.489.0", items: [
+    "Chat: your message goes to the top when you send it, and Claude's reply fills in under it. The text is narrower, so it reads easier.",
+    "Chat: code has colors and its language, and a finished reply has a copy button under it.",
+    "Chat, here and on the phone: while Claude works, the line says what it does in plain words (\"Searching the web\"), here also for how long.",
+    "Chat, here and on the phone: bullets right after a numbered list stay bullets, and \"Session renamed to…\" no longer shows.",
+  ] },
   { v: "1.488.0", items: [
     "Chat, here and on the phone: the end of an agent or a background command shows once, not twice.",
   ] },
@@ -6022,8 +6028,8 @@ function cvFocus(id) {
 function cvMake(id, t) {
   const root = el("div", "cv"), list = el("div", "cv-list"), col = el("div", "cv-col");
   const btw = el("div", "cv-ask cv-btw hidden"), panel = el("div", "cv-ask cv-panel hidden"), ask = el("div", "cv-ask hidden"), working = el("div", "cv-working idle"), steps = el("div", "cv-steps hidden"), goal = el("div", "cv-goal hidden");
-  const line = el("div", "cv-working-line"), wdot = el("span", "dot working"), wtext = el("span", "cv-working-text", "Working…"), wcount = el("span", "cv-working-count");
-  line.append(wdot, wtext, wcount);
+  const line = el("div", "cv-working-line"), wdot = el("span", "dot working"), wtext = el("span", "cv-working-text", "Working…"), wtime = el("span", "cv-working-time"), wcount = el("span", "cv-working-count");
+  line.append(wdot, wtext, wtime, wcount);
   working.append(steps, line);
   list.append(col);
   const bar = el("form", "cv-bar"), ta = el("textarea"), go = el("button", "cv-go", "↑"), filesRow = el("div", "cv-files hidden");
@@ -6043,11 +6049,11 @@ function cvMake(id, t) {
   down.onclick = () => { list.scrollTop = list.scrollHeight; };
   root.append(list, filesRow, bar, down);
   t.el.querySelector(".term-body").append(root);
-  const cv = t.cv = { root, list, col, ask, btw, panel, working, steps, line, wdot, wtext, wcount, ta, go, goal,
+  const cv = t.cv = { root, list, col, ask, btw, panel, working, steps, line, wdot, wtext, wtime, wcount, space: el("div", "cv-space hidden"), ta, go, goal,
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
   // The first message, typed on the new-session page (Claude starts with it): on its way at once, as one typed here;
   // its conversation shows it only once Claude has written it (on a host, some seconds later).
-  if (t.firstPrompt) { cv.pending.push({ t: t.firstPrompt, match: t.firstPrompt, at: Date.now(), q: false }); delete t.firstPrompt; }
+  if (t.firstPrompt) { cv.pending.push({ t: t.firstPrompt, match: t.firstPrompt, at: Date.now(), q: false }); cv.top = true; delete t.firstPrompt; }
   const key = () => [...terms].find(([, x]) => x === t)?.[0]; // (its id now: /clear gives it a new one)
   // (a scroll bar only at its tallest: at a laptop's scale one line can be a fraction of a pixel too tall, as in fitPrompt)
   // (and its border on top: the box's height takes it in, so the text alone was 2 px too tall for it)
@@ -6067,6 +6073,7 @@ function cvMake(id, t) {
     // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
     // (its pictures as thumbnails; other files as "[2 files]")
     const imgs = cv.files.filter((f) => f.url).map((f) => f.url), other = cv.files.length - imgs.length;
+    if (!typed.startsWith("/")) cv.top = true; // (see cvSpace)
     if (!typed.startsWith("/")) cv.pending.push({ t: (other ? `[${other === 1 ? "1 file" : other + " files"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!cv.scr.working }); // (q: sent while Claude works: it waits in its queue)
     for (const f of cv.files) if (f.url?.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
     cv.files = [];
@@ -6117,7 +6124,8 @@ function cvMake(id, t) {
   // The window or the pane made smaller (or larger): a chat at its end stays at its end (the Working line, Claude's
   // last words), not left where it was with them under the box.
   cv.atEnd = true;
-  new ResizeObserver(() => { if (cv.atEnd) list.scrollTop = list.scrollHeight; cvDown(cv); }).observe(list);
+  const ro = new ResizeObserver(() => { const end = cv.atEnd; cvSpace(cv); if (end) list.scrollTop = list.scrollHeight; cvDown(cv); });
+  for (const x of [list, working, ask, btw, panel, goal]) ro.observe(x);
   // A pasted image (a screenshot copied to the clipboard): saved to a file (copied to the host, for a session there)
   // and its path added to the box, as when an image is dropped on the session (Claude reads images from a path).
   ta.addEventListener("paste", async (e) => {
@@ -6395,6 +6403,15 @@ function cvDown(cv) {
   b.classList.toggle("hidden", cv.atEnd);
   b.style.top = cv.list.offsetTop + cv.list.clientHeight - 44 + "px";
 }
+// Once you send a message here, it goes to the top of the chat and Claude's reply fills in under it, as in Claude's app:
+// empty room under the Working line, as much as the turn leaves; none once the turn is taller than the chat.
+function cvSpace(cv) {
+  const me = cv.top && cv.meNode?.isConnected ? cv.meNode : null;
+  const css = me && getComputedStyle(cv.col);
+  const room = me ? Math.floor(cv.list.clientHeight - (cv.working.offsetTop + cv.working.offsetHeight - me.offsetTop) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - parseFloat(css.rowGap)) - 1 : 0;
+  cv.space.classList.toggle("hidden", room <= 0);
+  cv.space.style.height = Math.max(0, room) + "px";
+}
 // Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
 // once per reply, instead of its end. (The key: your last message.) Returns true when it did.
 function cvReplyTop(st, list, items, node, follow) {
@@ -6436,6 +6453,8 @@ setInterval(() => {
   for (const [id, t] of terms) if (t.cv && cvOn(id) && t.el.classList.contains("show")) {
     cvPoll(id, t);
     cvScreen(t);
+    const took = cvFor(t.cv);
+    if (t.cv.wtime.textContent !== took) t.cv.wtime.textContent = took;
     if (cvPanel(t, id)) { t.cv.btw.classList.add("hidden"); t.cv.btwSig = ""; } else cvBtw(t, id);
     // Not sent: not in a read of the conversation begun 30 s after it went (not just 30 s on: back to a session after a
     // while, it said "Not sent" until the next read brought it in, with Claude's answer).
@@ -6547,7 +6566,7 @@ function cvRender(t, toEnd) {
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return cvEvent(it);
-    if (it.who === "work") return workNode(it.steps, diffs, cv.openWork ??= new Set(), view === "verbose", (draw) => { const end = cvAtEnd(cv); draw(); if (end) cv.list.scrollTop = cv.list.scrollHeight; });
+    if (it.who === "work") return workNode(it.steps, diffs, cv.openWork ??= new Set(), view === "verbose", (draw) => { const end = cvAtEnd(cv); draw(); cvSpace(cv); if (end) cv.list.scrollTop = cv.list.scrollHeight; });
     const made = cvSaid.get(it); // (Claude's text: the same element again, not made anew at each change)
     if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "cv-msg me" : it.who === "thought" ? "cv-msg sum" : "cv-msg"); // (sum: its thinking, a turn with no text)
@@ -6555,9 +6574,19 @@ function cvRender(t, toEnd) {
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
     if (it.who === "me" && it.imgs?.length) { cvThumbs(t, d, it.imgs, it.ref); cvMeText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
     else if (it.who === "me") cvMeText(d, it.t);
-    else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); d.dataset.ts = it.ts; cvSaid.set(it, d); }
+    else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); if (it.who === "claude") d.append(cvCopyReply(it.t)); d.dataset.ts = it.ts; cvSaid.set(it, d); }
     return d;
   });
+  // Under the last text of each turn: its copy button (see cvCopyReply). now: this turn's, hidden while Claude works.
+  let done = false, now = true;
+  for (let i = nodes.length - 1, off = shown.length - nodes.length; i >= 0; i--) {
+    const it = shown[i + off];
+    if (it.who === "me" || it.kind === "wake") { done = now = false; continue; }
+    if (it.who !== "claude") continue;
+    nodes[i].classList.toggle("final", !done);
+    nodes[i].classList.toggle("now", now);
+    done = true;
+  }
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
   const waiting = queue.filter((q) => !(Date.now() - (cv.unqueued.get(q) || 0) < 15000));
   for (const q of waiting) {
@@ -6591,7 +6620,8 @@ function cvRender(t, toEnd) {
   }
   if (!nodes.length) nodes.push(el("div", "cv-empty", cv.loaded ? "No messages yet." : "Loading…"));
   if (cv.olderBusy) nodes.unshift(el("div", "cv-empty", "Loading earlier messages…"));
-  cv.col.replaceChildren(...nodes, cv.btw, cv.panel, cv.ask, cv.goal, cv.working);
+  cv.col.replaceChildren(...nodes, cv.btw, cv.panel, cv.ask, cv.goal, cv.working, cv.space);
+  cv.meNode = nodes.findLast((d) => d.matches(".cv-msg.me:not(.queued)"));
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   cv.meta.classList.remove("hidden");
   cv.meta.textContent = "⋯"; // (what is chosen: in its menu, see cvMetaMenu)
@@ -6600,6 +6630,7 @@ function cvRender(t, toEnd) {
   cv.goal.replaceChildren(el("span", "cv-ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
   cv.goal.title = g ? "Claude goes on until this holds. To stop it early: /goal clear" : "";
   cvWorking(t);
+  cvSpace(cv);
   // (first showing: at its end, as before; its last reply counts as read from there)
   if (toEnd || !cv.loaded) cvReplyTop(cv, cv.list, cv.items, replyNode, false);
   if (cvReplyTop(cv, cv.list, cv.items, replyNode, end)) cv.atEnd = false;
@@ -6622,7 +6653,42 @@ function cvCopyButtons(d) {
     };
     pre.replaceWith(box);
     box.append(pre, b);
+    if (pre.dataset.lang) box.prepend(el("span", "cv-lang", pre.dataset.lang));
   }
+}
+// Under a reply: copies all of it, as Claude wrote it (its Markdown).
+const CV_COPY_MARK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8" rx="1.5"/><path d="M13.5 6v6a1.5 1.5 0 0 1-1.5 1.5H6"/></svg>';
+function cvCopyReply(text) {
+  const row = el("div", "cv-acts"), b = el("button");
+  b.type = "button";
+  b.title = "Copy the reply";
+  b.innerHTML = CV_COPY_MARK;
+  b.onclick = () => navigator.clipboard.writeText(text).then(() => { b.textContent = "✓"; setTimeout(() => { b.innerHTML = CV_COPY_MARK; }, 1500); }, () => {});
+  row.append(b);
+  return row;
+}
+// A code block's colors, by its language: comments, strings, numbers, keywords, calls. A language not known here (or
+// none, or a very long block): plain. Returns HTML.
+const CV_LANGS = {};
+for (const [kind, names] of [["c", "js javascript jsx mjs cjs ts typescript tsx java c cpp c++ h hpp cs csharp go rust rs swift kotlin kt scala dart php json jsonc json5"],
+  ["css", "css scss less"], ["hash", "py python rb ruby sh bash zsh shell console yaml yml toml ini dockerfile makefile r perl"], ["dash", "sql lua"], ["diff", "diff patch"]]) for (const n of names.split(" ")) CV_LANGS[n] = kind;
+const CV_WORDS = new Set(("abstract and as async await begin break case catch class const continue create def default defer delete do done echo elif else end enum esac except export extends extern false fi final finally fn for from func function " +
+  "go if impl implements import in insert interface into is lambda let local match mod mut new nil None not null or override package pass private protected pub public raise readonly return select self static struct super switch table then this " +
+  "throw throws trait True False true try type typeof undefined union update use using val values var void where while with yield").split(" "));
+function cvCode(code, lang) {
+  const esc = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const kind = Object.hasOwn(CV_LANGS, lang) ? CV_LANGS[lang] : "";
+  if (!kind || code.length > 50000) return esc(code);
+  if (kind === "diff") return code.split("\n").map((l) => (/^\+(?!\+\+ )/.test(l) ? `<span class="t-add">${esc(l)}</span>` : /^-(?!-- )/.test(l) ? `<span class="t-del">${esc(l)}</span>` : esc(l))).join("\n");
+  const note = { c: "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)", css: "\\/\\*[\\s\\S]*?(?:\\*\\/|$)", hash: "(?<![^\\s])#[^\\n]*", dash: "--[^\\n]*" }[kind];
+  const re = new RegExp(`(${note})|("""[\\s\\S]*?"""|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\[\\s\\S]|[^\`\\\\])*\`)|((?<![\\w$])\\d[\\w.]*)|([A-Za-z_$][\\w$]*)`, "g");
+  let out = "", at = 0;
+  for (const m of code.matchAll(re)) {
+    const word = m[4], cls = m[1] ? "note" : m[2] ? "str" : m[3] ? "num" : kind !== "css" && CV_WORDS.has(kind === "dash" ? word.toLowerCase() : word) && code[m.index - 1] !== "." ? "key" : code[m.index + word.length] === "(" ? "call" : "";
+    out += esc(code.slice(at, m.index)) + (cls ? `<span class="t-${cls}">${esc(m[0])}</span>` : esc(m[0]));
+    at = m.index + m[0].length;
+  }
+  return out + esc(code.slice(at));
 }
 // Your message's text, its images (their paths) as a small picture mark and "Image": the path on hover.
 const CV_IMG_MARK = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="6" cy="6.5" r="1"/><path d="m14 11-3.5-3.5L4 13"/></svg>';
@@ -6701,8 +6767,11 @@ function cvMd(text, linkAttrs = "") {
     return fmt(y).replace(/\0(\d+)\0/g, (_m, n) => (Array.isArray(codes[n]) ? esc(codes[n][0]) : `<code>${esc(codes[n])}</code>`));
   };
   const out = [];
-  text.split(/^[ \t]*```[^\n]*\n?/m).forEach((part, k) => {
-    if (k % 2) { out.push(`<pre>${esc(part.replace(/\n$/, ""))}</pre>`); return; }
+  // (the parts between the ``` lines, and what each of those says after it, the language: text, "js", code, "", text, …)
+  const bits = text.split(/^[ \t]*```([^\n]*)\n?/m);
+  bits.forEach((part, j) => {
+    if (j % 2) return;
+    if (j % 4) { const lang = (/^[\w+#.-]+/.exec(bits[j - 1].trim()) || [""])[0].toLowerCase(); out.push(`<pre${lang ? ` data-lang="${lang}"` : ""}>${cvCode(part.replace(/\n$/, ""), lang)}</pre>`); return; }
     const lines = part.split("\n");
     for (let i = 0; i < lines.length; ) {
       const l = lines[i];
@@ -6736,6 +6805,8 @@ function cvMd(text, linkAttrs = "") {
         let html = "", stack = [];
         for (const it of items) {
           while (stack.length && it.d < stack[stack.length - 1].d) html += `</li></${stack.pop().tag}>`;
+          // (bullets after numbers at the same indent, or the other way: a list of its own)
+          if (stack.length && it.d === stack[stack.length - 1].d && (it.n ? "ol" : "ul") !== stack[stack.length - 1].tag) html += `</li></${stack.pop().tag}>`;
           if (!stack.length || it.d > stack[stack.length - 1].d) { const tag = it.n ? "ol" : "ul"; stack.push({ d: it.d, tag }); html += tag === "ol" && it.num > 1 ? `<ol start="${it.num}">` : `<${tag}>`; }
           else html += "</li>";
           html += `<li>${inline(it.t)}`;
@@ -6753,11 +6824,37 @@ function cvMd(text, linkAttrs = "") {
   });
   return out.join("");
 }
-// "Working · <its current step>" while Claude works (green), "Working in the background…" (grey) while only background
+// A step as Claude does it now, for the Working line: "Searching the web", "Reading main.js".
+function stepNow(s) {
+  switch (s.k) {
+    case "web": return "Searching the web";
+    case "search": return "Searching the code";
+    case "todo": return "Updating the to-do list";
+    case "read": return s.t.replace(/^Read /, "Reading ");
+    case "edit": return s.t.replace(/^Edit /, "Editing ").replace(/^Write /, "Writing ");
+    case "fetch": return s.t.replace(/^Fetched /, "Fetching ");
+    case "run": return s.t.replace(/^Ran /, "Running ");
+    case "skill": return s.t.replace(/^Skill /, "Using the skill ");
+    case "agent": return s.t;
+    default: return "Using " + s.t;
+  }
+}
+// How long Claude has worked on this turn ("5s", "2m 05s"): since your last message, or since a turn of its own began
+// (a check-back).
+function cvFor(cv) {
+  if (!cv.scr.working || cv.stopAt) return "";
+  const sent = cv.pending.findLast((p) => !p.q && !p.lost), me = cv.items.findLastIndex((it) => it.who === "me"), end = cv.items.findLastIndex((it) => it.who === "turnend");
+  const from = sent ? sent.at : cv.items[end > me ? end + 1 : me]?.ts, s = Math.floor((Date.now() - from) / 1000);
+  if (!from || !(s > 0) || s > 86400) return "";
+  return s < 60 ? s + "s" : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s` : `${Math.floor(s / 3600)}h ${String(Math.floor(s / 60) % 60).padStart(2, "0")}m`;
+}
+// Its current step and the time ("Reading main.js 5s") while Claude works (green), "Working in the background…" (grey) while only background
 // work runs; clicked, the steps since your last message above it.
 function cvWorking(t) {
   const cv = t.cv, s = cv.scr;
   cv.wcount.textContent = "";
+  cv.wtime.textContent = cvFor(cv);
+  cv.root.classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
   let k = cv.items.length;
   while (k > 0 && cv.items[k - 1].who !== "me") k--;
   // Interrupted: stopped from here (Esc, ■: at once, while Claude's screen still says it works), or its conversation
@@ -6781,14 +6878,14 @@ function cvWorking(t) {
   const bg = !stopped && !s.working && !s.ask && cv.bg;
   cv.working.classList.toggle("idle", !s.working && !bg && !stopped); // (its line kept, empty: the chat does not move as it comes and goes)
   cv.wdot.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
-  const steps = cv.items.slice(k).filter((it) => it.who === "step").map((it) => it.t);
+  const steps = cv.items.slice(k).filter((it) => it.who === "step"), last = steps[steps.length - 1];
   const id = cvKey(t), more = id ? bgLabel(id) : ""; // (its sub-agents and shells running: see bgLabel)
   cv.wtext.textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
-    : s.compacting ? "Compacting conversation…" : (steps.length ? "Working · " + steps[steps.length - 1] : "Working…");
+    : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…");
   if (more && !stopped && (bg || !s.compacting)) cv.wcount.textContent = " · " + more; // (on its own: a long step is cut short, not the count)
   if (!s.working) cv.stepsOpen = false;
   cv.steps.classList.toggle("hidden", !cv.stepsOpen);
-  if (cv.stepsOpen) cv.steps.replaceChildren(...steps.slice(-30, -1).map((x) => el("div", "", x)));
+  if (cv.stepsOpen) cv.steps.replaceChildren(...steps.slice(-30, -1).map((x) => el("div", "", x.t)));
 }
 // A permission question's box ("Do you want to proceed?", "Do you want to make this edit to …?"): what it is about, from
 // the box's top edge down to the question: its title and description ("Bash command", "Commit the change"), the

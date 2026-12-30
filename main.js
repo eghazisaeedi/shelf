@@ -4710,7 +4710,7 @@ function chatItems(text) {
   const plain = (x) => String(x || "").replace(/\x1b\[[0-9;:]*[A-Za-z]/g, "").trim();
   const ev = (kind, t, ts) => {
     t = plain(t);
-    if (!t) return;
+    if (!t || /^Session renamed to: /.test(t)) return; // (Shelf sends /rename itself; the name shows at the top)
     t = t.replace(/^((?:Set|Kept) model (?:to|as) )`([^`]+)`/, "$1$2"); // (the model's name, as Claude marks it)
     if (t.length > 600) t = t.slice(0, 599) + "…";
     // (Some say it twice: a command's output, and a note. The same answer to another command of yours is shown.)
@@ -4868,6 +4868,7 @@ function stepLabel(name, input) {
   const cut = (t, n = 60) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
   switch (name) {
     case "AskUserQuestion": return "";
+    case "ToolSearch": return ""; // (Claude Code looking up its own tools: no work of the session's)
     case "Read": return "Read " + base(input.file_path);
     case "Edit": case "MultiEdit": case "NotebookEdit": return "Edit " + base(input.file_path || input.notebook_path);
     case "Write": return "Write " + base(input.file_path);
