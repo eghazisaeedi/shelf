@@ -5756,6 +5756,9 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.492.0", items: [
+    "Chat: the text is as wide as before 1.489 again.",
+  ] },
   { v: "1.491.0", items: [
     "Chat, here and on the phone: click \"Ran 3 commands\", then a command, to see what it ran and what came back. Edits show the changed lines.",
     "Chat, here and on the phone: a call that failed shows in red (\"1 failed\").",

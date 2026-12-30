@@ -655,7 +655,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable both-edges; } /* (the scroll bar's room always kept, on both sides: your messages stay in line with the box) */
 .cv-list::-webkit-scrollbar { width: 8px; }
 .cv-list::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
-.cv-col { max-width: 816px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+.cv-col { max-width: 1100px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
 .cv-msg { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .cv-msg.me { align-self: flex-end; max-width: 80%; padding: 8px 13px; background: color-mix(in srgb, var(--slate) 45%, var(--bg)); color: #cccccc; border-radius: 16px 16px 4px 16px; }
 .cv-msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
@@ -740,7 +740,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-ask button:hover { background: #333333; }
 .cv-ask button.first { background: color-mix(in srgb, var(--done) 80%, #000); color: #ffffff; font-weight: 600; }
 .cv-ask button.first:hover { background: var(--done); }
-.cv-bar { flex: none; display: flex; align-items: flex-end; gap: 8px; max-width: 816px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 6px 20px 12px; }
+.cv-bar { flex: none; display: flex; align-items: flex-end; gap: 8px; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 6px 20px 12px; }
 /* (its height: one line at the chat's text size, as grow() in cvMake sets it, so the first key does not move it) */
 .cv-bar textarea { flex: 1; min-width: 0; height: round(calc(1.4em + 20px), 1px); max-height: 200px; box-sizing: border-box; padding: 9px 14px; font: 14px/1.4 var(--font);
   color: var(--fg); background: #212121; border: 1px solid #2b2b2b; border-radius: 19px; resize: none; outline: none; overflow-y: hidden; }
@@ -752,7 +752,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg.me.lost { opacity: .8; cursor: pointer; }
 .cv-wait { margin-top: 4px; font-size: 12px; color: var(--dim); }
 .cv-lost { margin-top: 4px; font-size: 12px; color: #d08770; }
-.cv-files { flex: none; display: flex; flex-wrap: wrap; gap: 8px; max-width: 816px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 4px 20px 0; }
+.cv-files { flex: none; display: flex; flex-wrap: wrap; gap: 8px; max-width: 1100px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 4px 20px 0; }
 .cv-file { position: relative; display: flex; align-items: center; height: 56px; border-radius: 8px; background: #242424; border: 1px solid #2e2e2e; overflow: hidden; }
 .cv-file img { height: 100%; max-width: 120px; object-fit: cover; display: block; }
 .cv-file-name { padding: 0 26px 0 10px; font-size: 12px; color: var(--fg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
