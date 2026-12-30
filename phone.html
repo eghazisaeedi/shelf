@@ -1442,14 +1442,14 @@ function workText(steps) {
     n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
   return out[0].toUpperCase() + out.slice(1);
 }
-// That line in the chat; a click shows its steps. One step only: the step itself. all: the steps, with no line (verbose).
+// That line in the chat; a click shows its steps (one step too: "Ran 1 command"). all: the steps, with no line (verbose).
 // diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
 function workNode(steps, diffs, open, all, after) {
   const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
   const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
   const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
   const draw = () => {
-    if (steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
+    if (all && steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
     const list = el("div", "work-steps");
     if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
     if (all) return box.replaceChildren(list);

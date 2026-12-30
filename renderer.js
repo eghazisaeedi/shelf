@@ -1433,8 +1433,12 @@ function makeTerm(id, cwd, hostName) {
     e.preventDefault();
     host.classList.remove("drop");
     if (!t.alive) return;
-    let paths = [...e.dataTransfer.files].map((f) => window.api.pathForFile(f)).filter(Boolean);
+    const files = [...e.dataTransfer.files];
+    let paths = files.map((f) => window.api.pathForFile(f)).filter(Boolean);
     if (!paths.length) return;
+    const chat = cvOn(id) && t.cv && !host.classList.contains("cv-raw");
+    if (chat) paths = await Promise.all(paths.map((p) => cvKeepFile(p, files.find((f) => window.api.pathForFile(f) === p))));
+    const here = paths;
     if (hostName) {
       // A path on this Mac means nothing on the host: copy the files there first.
       const done = await Promise.all(paths.map((p) => window.api.remoteUpload(hostName, p)));
@@ -1443,7 +1447,7 @@ function makeTerm(id, cwd, hostName) {
       paths = done.map((x) => x.path);
     }
     const text = paths.map((p) => p.replace(/([^\w@%+=:,./-])/g, "\\$1")).join(" ") + " ";
-    if (cvOn(id) && t.cv && !host.classList.contains("cv-raw")) { for (const p of paths) cvAddFile(t, p, /\.(png|jpe?g|gif|webp|heic)$/i.test(p) && !hostName ? "file://" + encodeURI(p) : ""); return; } // (the chat view: shown above its box)
+    if (chat) { paths.forEach((p, i) => { const pic = /\.(png|jpe?g|gif|webp)$/i.test(p); if (pic && hostName) cvPicAdd(p, here[i]); cvAddFile(t, p, pic ? cvFileUrl(here[i]) : ""); }); return; } // (the chat view: shown above its box)
     window.api.termWrite(id, `\x1b[200~${text}\x1b[201~`);
     term.focus();
   });
@@ -5752,6 +5756,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.490.0", items: [
+    "Chat: messages you send stay together on the page. A new one moves to the top only when there is no room left, and one sent while Claude works shows at the end.",
+    "Chat: a picture you send stays a picture, also a screenshot dropped from its floating thumbnail.",
+    "Chat, here and on the phone: one tool call shows as \"Ran 1 command\" too. Click it to see what it was.",
+  ] },
   { v: "1.489.0", items: [
     "Chat: your message goes to the top when you send it, and Claude's reply fills in under it. The text is narrower, so it reads easier.",
     "Chat: code has colors and its language, and a finished reply has a copy button under it.",
@@ -6053,7 +6062,7 @@ function cvMake(id, t) {
     meta, filesRow, files: [], unqueued: new Map(), items: [], from: -1, start: 0, loaded: false, busy: false, olderBusy: 0, pending: [], hist: [], histAt: -1, stepsOpen: false, scr: { sig: "" }, bg: false, polledAt: 0 };
   // The first message, typed on the new-session page (Claude starts with it): on its way at once, as one typed here;
   // its conversation shows it only once Claude has written it (on a host, some seconds later).
-  if (t.firstPrompt) { cv.pending.push({ t: t.firstPrompt, match: t.firstPrompt, at: Date.now(), q: false }); cv.top = true; delete t.firstPrompt; }
+  if (t.firstPrompt) { cv.pending.push({ t: t.firstPrompt, match: t.firstPrompt, at: Date.now(), q: false }); cv.anchor = cv.pending[0]; delete t.firstPrompt; }
   const key = () => [...terms].find(([, x]) => x === t)?.[0]; // (its id now: /clear gives it a new one)
   // (a scroll bar only at its tallest: at a laptop's scale one line can be a fraction of a pixel too tall, as in fitPrompt)
   // (and its border on top: the box's height takes it in, so the text alone was 2 px too tall for it)
@@ -6073,9 +6082,8 @@ function cvMake(id, t) {
     // (a command such as /goal clear can run at once and leave no message in the conversation: not shown as on its way)
     // (its pictures as thumbnails; other files as "[2 files]")
     const imgs = cv.files.filter((f) => f.url).map((f) => f.url), other = cv.files.length - imgs.length;
-    if (!typed.startsWith("/")) cv.top = true; // (see cvSpace)
     if (!typed.startsWith("/")) cv.pending.push({ t: (other ? `[${other === 1 ? "1 file" : other + " files"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!cv.scr.working }); // (q: sent while Claude works: it waits in its queue)
-    for (const f of cv.files) if (f.url?.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
+    if (!typed.startsWith("/") && !cv.scr.working) cv.fresh = cv.pending[cv.pending.length - 1]; // (see cvPlace)
     cv.files = [];
     cvFiles(t);
     ta.value = "";
@@ -6124,7 +6132,7 @@ function cvMake(id, t) {
   // The window or the pane made smaller (or larger): a chat at its end stays at its end (the Working line, Claude's
   // last words), not left where it was with them under the box.
   cv.atEnd = true;
-  const ro = new ResizeObserver(() => { const end = cv.atEnd; cvSpace(cv); if (end) list.scrollTop = list.scrollHeight; cvDown(cv); });
+  const ro = new ResizeObserver(() => { const end = cv.atEnd; cvSpace(cv); if (end && !(cv.glide > Date.now())) list.scrollTop = list.scrollHeight; cvDown(cv); });
   for (const x of [list, working, ask, btw, panel, goal]) ro.observe(x);
   // A pasted image (a screenshot copied to the clipboard): saved to a file (copied to the host, for a session there)
   // and its path added to the box, as when an image is dropped on the session (Claude reads images from a path).
@@ -6140,8 +6148,9 @@ function cvMake(id, t) {
         const up = await window.api.remoteUpload(t.host, r.path);
         if (up.error) { alert(`Could not copy the image to ${t.host}:\n${up.error}`); return; }
         path = up.path;
+        cvPicAdd(path, r.path);
       }
-      cvAddFile(t, path, URL.createObjectURL(f));
+      cvAddFile(t, path, cvFileUrl(r.path));
     }
   });
   line.onclick = () => { const end = cvAtEnd(cv); cv.stepsOpen = !cv.stepsOpen; cvWorking(t); if (end) list.scrollTop = list.scrollHeight; };
@@ -6182,7 +6191,7 @@ function cvFiles(t) {
     const x = el("button", "cv-file-x", "×");
     x.type = "button";
     x.title = "Remove";
-    x.onclick = () => { if (f.url?.startsWith("blob:")) URL.revokeObjectURL(f.url); cv.files.splice(cv.files.indexOf(f), 1); cvFiles(t); cvGoIcon(t); };
+    x.onclick = () => { cv.files.splice(cv.files.indexOf(f), 1); cvFiles(t); cvGoIcon(t); };
     chip.append(x);
     return chip;
   }));
@@ -6395,7 +6404,7 @@ function cvInsert(t, text) {
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
 }
-const cvAtEnd = (cv) => cv.list.scrollHeight - cv.list.scrollTop - cv.list.clientHeight < 80;
+const cvAtEnd = (cv) => cv.glide > Date.now() || cv.list.scrollHeight - cv.list.scrollTop - cv.list.clientHeight < 80;
 // The ↓ button: shown while the chat is not at its end, just above the box.
 function cvDown(cv) {
   const b = cv.root.querySelector(".cv-down");
@@ -6403,10 +6412,27 @@ function cvDown(cv) {
   b.classList.toggle("hidden", cv.atEnd);
   b.style.top = cv.list.offsetTop + cv.list.clientHeight - 44 + "px";
 }
-// Once you send a message here, it goes to the top of the chat and Claude's reply fills in under it, as in Claude's app:
-// empty room under the Working line, as much as the turn leaves; none once the turn is taller than the chat.
+// A message you send here while Claude is free: it stays under the ones before it while they all fit, with room for a
+// reply; else it glides to the top, and Claude's reply fills in under it, as in Claude's app. cv.anchor: the first
+// message (or other item) kept on the page. One sent while Claude works leaves it as it is: it shows at the end.
+function cvPlace(cv) {
+  const p = cv.fresh, node = p && cv.nodeOf.get(p);
+  cv.fresh = null;
+  if (!node) return;
+  const first = cv.nodeOf.has(cv.anchor) ? cv.anchor : cv.nodeOf.keys().next().value;
+  const used = cv.working.offsetTop + cv.working.offsetHeight - cv.nodeOf.get(first).offsetTop;
+  if (used <= cv.list.clientHeight * 0.65) { cv.anchor = first; return; }
+  cv.anchor = p;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) cv.glide = Date.now() + 600;
+}
+// The conversation has a message now that was on its way (or in Claude's queue): the anchor goes on with it.
+function cvAnchorOn(cv, it, was) {
+  const a = cv.anchor;
+  if (a && ((was.includes(a) && !cv.pending.includes(a)) || (a.who === "queued" && it.who === "me" && it.t === a.t))) cv.anchor = it;
+}
+// Empty room under the Working line, as much as the page from the anchor leaves; none once that is taller than the chat.
 function cvSpace(cv) {
-  const me = cv.top && cv.meNode?.isConnected ? cv.meNode : null;
+  const me = cv.nodeOf?.get(cv.anchor);
   const css = me && getComputedStyle(cv.col);
   const room = me ? Math.floor(cv.list.clientHeight - (cv.working.offsetTop + cv.working.offsetHeight - me.offsetTop) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - parseFloat(css.rowGap)) - 1 : 0;
   cv.space.classList.toggle("hidden", room <= 0);
@@ -6420,7 +6446,9 @@ function cvReplyTop(st, list, items, node, follow) {
   if (st.topOf === k || node.offsetHeight < list.clientHeight - 40) return false;
   st.topOf = k;
   if (!follow) return false;
-  list.scrollTop = node.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 8;
+  // (your message above it too, when that takes little of the page: it stays at the top)
+  const mine = st.nodeOf?.get(me), from = mine && node.offsetTop - mine.offsetTop < list.clientHeight * 0.4 ? mine : node;
+  list.scrollTop = from.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - (from === mine ? 24 : 8);
   return true;
 }
 // The conversation: asked for every 1.5 s (on a host every 3 s) while it shows, from where it was read to.
@@ -6433,6 +6461,7 @@ function cvPoll(id, t) {
     cv.busy = false;
     if (!m || m.error) return;
     cv.readAt = at; // (a read begun then: what was in the conversation by that time is in it; see the "Not sent" check)
+    const kept = m.reset && cv.anchor?.who ? cv.anchor : null;
     if (m.reset) { cv.items = []; cv.start = m.start || 0; cv.unqueued.clear(); }
     if (m.def) cv.def = m.def;
     if ("live" in m) cv.live = m.live;
@@ -6443,7 +6472,8 @@ function cvPoll(id, t) {
     cv.items.push(...m.items);
     // (At most 50000, and then no earlier ones loaded: they would come in above the ones dropped, with a gap.)
     if (cv.items.length > 50000) { cv.items = cv.items.slice(-50000); cv.start = 0; }
-    for (const it of m.items) if (it.who === "me" || it.who === "queued") cvArrived(cv.pending, it);
+    if (kept) cv.anchor = m.items.find((it) => it.who === kept.who && it.ts === kept.ts && it.t === kept.t); // (read anew: the same one)
+    for (const it of m.items) if (it.who === "me" || it.who === "queued") { const was = [...cv.pending]; cvArrived(cv.pending, it); cvAnchorOn(cv, it, was); }
     cvRender(t, first);
     if (first) cvOlder(id, t);
   }, () => { cv.busy = false; });
@@ -6493,14 +6523,14 @@ function workText(steps) {
     n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
   return out[0].toUpperCase() + out.slice(1);
 }
-// That line in the chat; a click shows its steps. One step only: the step itself. all: the steps, with no line (verbose).
+// That line in the chat; a click shows its steps (one step too: "Ran 1 command"). all: the steps, with no line (verbose).
 // diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
 function workNode(steps, diffs, open, all, after) {
   const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
   const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
   const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
   const draw = () => {
-    if (steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
+    if (all && steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
     const list = el("div", "work-steps");
     if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
     if (all) return box.replaceChildren(list);
@@ -6573,10 +6603,11 @@ function cvRender(t, toEnd) {
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see cvMeText)
     if (it.who === "me" && it.imgs?.length) { cvThumbs(t, d, it.imgs, it.ref); cvMeText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
-    else if (it.who === "me") cvMeText(d, it.t);
+    else if (it.who === "me") { if (cvMePics(t, d, it.t)) cvSaid.set(it, d); } // (with pictures: the same element again, so they do not load anew at each change)
     else { d.innerHTML = cvMd(it.t); cvCopyButtons(d); if (it.who === "claude") d.append(cvCopyReply(it.t)); d.dataset.ts = it.ts; cvSaid.set(it, d); }
     return d;
   });
+  cv.nodeOf = new Map(nodes.map((d, i) => [shown[i + shown.length - nodes.length], d])); // (what each element shows: see cvPlace)
   // Under the last text of each turn: its copy button (see cvCopyReply). now: this turn's, hidden while Claude works.
   let done = false, now = true;
   for (let i = nodes.length - 1, off = shown.length - nodes.length; i >= 0; i--) {
@@ -6617,11 +6648,11 @@ function cvRender(t, toEnd) {
       };
     } else if (cv.scr.compacting) d.append(el("div", "cv-wait", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
+    cv.nodeOf.set(p, d);
   }
   if (!nodes.length) nodes.push(el("div", "cv-empty", cv.loaded ? "No messages yet." : "Loading…"));
   if (cv.olderBusy) nodes.unshift(el("div", "cv-empty", "Loading earlier messages…"));
   cv.col.replaceChildren(...nodes, cv.btw, cv.panel, cv.ask, cv.goal, cv.working, cv.space);
-  cv.meNode = nodes.findLast((d) => d.matches(".cv-msg.me:not(.queued)"));
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
   cv.meta.classList.remove("hidden");
   cv.meta.textContent = "⋯"; // (what is chosen: in its menu, see cvMetaMenu)
@@ -6630,11 +6661,12 @@ function cvRender(t, toEnd) {
   cv.goal.replaceChildren(el("span", "cv-ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
   cv.goal.title = g ? "Claude goes on until this holds. To stop it early: /goal clear" : "";
   cvWorking(t);
+  cvPlace(cv);
   cvSpace(cv);
   // (first showing: at its end, as before; its last reply counts as read from there)
   if (toEnd || !cv.loaded) cvReplyTop(cv, cv.list, cv.items, replyNode, false);
   if (cvReplyTop(cv, cv.list, cv.items, replyNode, end)) cv.atEnd = false;
-  else if (end) cv.list.scrollTop = cv.list.scrollHeight;
+  else if (end) cv.list.scrollTo({ top: cv.list.scrollHeight, behavior: cv.glide > Date.now() ? "smooth" : "instant" });
   cvDown(cv);
 }
 // A code block in a reply: Copy (at its top right, on hover) puts all of it on the clipboard.
@@ -6711,6 +6743,43 @@ function cvThumbs(t, d, imgs, ref) {
     row.append(b);
   });
   d.prepend(row);
+}
+const cvFileUrl = (p) => "file://" + encodeURI(p).replace(/[#?]/g, encodeURIComponent);
+// A dropped picture in a temporary folder (a screenshot's floating thumbnail: macOS deletes it a moment later) is copied
+// to Shelf's pasted images first, for Claude and for the chat to find it. Resolves the path to use.
+async function cvKeepFile(p, file) {
+  if (!file || !/^(\/private)?\/(var\/folders|tmp)\//.test(p) || !/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return p;
+  try { return (await window.api.savePastedImage(new Uint8Array(await file.arrayBuffer()), file.type)).path || p; } catch { return p; }
+}
+// The pictures sent to a host: their path there -> the one on this Mac, to show them (the last 200).
+const cvPics = () => { try { return JSON.parse(localStorage.getItem("chatPics")) || {}; } catch { return {}; } };
+function cvPicAdd(there, here) {
+  try { localStorage.setItem("chatPics", JSON.stringify(Object.fromEntries([...Object.entries(cvPics()).filter(([k]) => k !== there), [there, here]].slice(-200)))); } catch {}
+}
+// Your message that starts with pictures' paths (as the chat sends them, see submit): the pictures, above the rest of
+// its text. One whose file is gone: its mark and "Image", as cvMeText shows a path. Returns whether it has any.
+function cvMePics(t, d, text) {
+  const imgs = [], pics = t.host ? cvPics() : null;
+  let rest = text;
+  for (let m; (m = /^\/(?:\\.|[^\s\\])+\.(?:png|jpe?g|gif|webp)(?=\s|$)\s*/i.exec(rest)); rest = rest.slice(m[0].length)) {
+    const p = m[0].trim().replace(/\\(.)/g, "$1"), here = pics ? pics[p] : p;
+    if (!here) break;
+    imgs.push({ src: cvFileUrl(here), path: m[0].trim() });
+  }
+  if (!imgs.length) { cvMeText(d, text); return false; }
+  cvMeText(d, rest);
+  cvThumbs(t, d, imgs);
+  d.querySelectorAll(".cv-thumb img").forEach((img, i) => {
+    img.onerror = () => {
+      const row = img.closest(".cv-thumbs"), chip = el("span");
+      cvMeText(chip, imgs[i].path);
+      chip.append(" ");
+      img.closest(".cv-thumb").remove();
+      row.after(chip);
+      if (!row.childElementCount) row.remove();
+    };
+  });
+  return true;
 }
 function cvViewImage(src) {
   const wrap = el("div", "cv-imgview"), img = el("img");

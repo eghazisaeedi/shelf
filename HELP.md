@@ -224,11 +224,11 @@ The split view shows a maximum of 6 sessions at the same time.
 
 A session can show as a chat, as on the phone. With **Chat view** on (in **Settings** > **Sessions**), sessions start as a chat. With it off, they start as a terminal. Either way, the two icons beside the session's name (chat and **</>**) switch a session between the two. With sessions side by side, each one's bar has its own.
 
-- You see your messages, and all that Claude writes. The tool calls between its notes show as one line, for example **Edited 2 files, ran 1 command +12 −1** (the lines added and removed). Click the line to see each step.
+- You see your messages, and all that Claude writes. The tool calls between its notes show as one line, for example **Edited 2 files, ran 1 command +12 −1** (the lines added and removed). One tool call shows the same way (**Ran 1 command**). Click the line to see each step.
 - **Transcript view** in the **⋯** menu sets how much shows, for all sessions in the windows of this Mac (the phone has its own): **Normal** (as above), **Thinking** (Claude's thinking too), **Verbose** (each step, and Claude's thinking), or **Replies only** (only Claude's last text of each turn, with no steps).
 - When a turn ends with no reply text (only thinking, as the terminal's "· summary"), its thinking shows instead, dimmed. Scroll up for earlier messages.
 - A reply taller than the chat shows from its start: read down. **↓** (bottom right) goes to the end.
-- When you send a message, it goes to the top of the chat, and Claude's reply fills in under it.
+- A message that you send shows under the ones before it while there is room on the page. When there is not, it moves to the top, and Claude's reply fills in under it. A message that you send while Claude works shows at the end.
 - While Claude works, its current step and the time it has worked show, for example **Reading main.js 5s** (the phone shows the step only). Click it to see the steps since your last message. When only background work runs, **Working in the background…** shows.
 - When you stop Claude (■, Esc in the chat, or Esc in the terminal), the line says **Interrupted**, with a red dot, until your next message.
 - When you stop Claude before it starts on your message, Claude gives the message back: it goes into the box again, to change or send again.
