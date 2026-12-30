@@ -209,7 +209,7 @@
   .msg:not(.me) { white-space: normal; line-height: 1.55; }
   .msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking) */
   .msg:not(.me) p { margin: 0 0 .7em; }
-  .msg:not(.me) > :last-child, .msg:not(.me) li > :last-child { margin-bottom: 0; }
+  .msg:not(.me) > :last-child, .msg:not(.me) > :has(+ .acts), .msg:not(.me) li > :last-child { margin-bottom: 0; }
   .msg:not(.me) :is(ul, ol) { margin: 0 0 .7em; padding-left: 1.3em; }
   .msg:not(.me) li { margin: .2em 0; }
   .msg:not(.me) li::marker { color: var(--peach); }
@@ -271,7 +271,26 @@
   .work-line b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
   .work-line b.add { color: var(--bg-work); } .work-line b.del { margin-left: -3px; color: var(--rose-hi); }
   .work-line i { flex: none; font-style: normal; font-size: 1.15em; line-height: 1; }
-  .work-steps { margin: 4px 0 2px 3px; padding-left: 12px; border-left: 1px solid #3a3a3a; }
+  .work-line em { font-style: normal; color: var(--rose-hi); }
+  .work-box { margin: 6px 0 2px; border: 1px solid #2c2c2c; border-radius: 12px; overflow: hidden; }
+  .work-row + .work-row { border-top: 1px solid #2c2c2c; }
+  .work-row > .work-line { padding: 8px 12px; }
+  .work-io { margin: 0 10px 10px; padding: 8px 10px; background: #242424; border-radius: 8px; }
+  .work-io pre { margin: 3px 0 0; font: 12px/1.5 Menlo, "SF Mono", monospace; color: #cccccc; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+  .work-note { padding: 0 12px 10px; }
+  .space { flex: none; }
+  /* A code block's language and colors (see cvCode); a reply's copy button (see copyReply). */
+  .code .lang { position: absolute; top: 9px; left: 10px; font-size: 11.5px; line-height: 1.4; color: var(--dim); }
+  .msg pre[data-lang] { padding-top: 34px; }
+  :is(.msg, .work-io) pre .t-note { color: var(--dim); } :is(.msg, .work-io) pre .t-str { color: var(--sage-hi); } :is(.msg, .work-io) pre .t-num { color: var(--peach); }
+  :is(.msg, .work-io) pre .t-key { color: #958aa0; } :is(.msg, .work-io) pre .t-call { color: var(--slate-hi); }
+  :is(.msg, .work-io) pre .t-add { color: var(--bg-work); } :is(.msg, .work-io) pre .t-del { color: var(--rose-hi); }
+  .acts { display: none; margin: 4px 0 0 -9px; }
+  .msg.final > .acts { display: flex; }
+  #chat.busy .msg.now > .acts { visibility: hidden; }
+  .acts button { width: 36px; height: 34px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); background: none; border: 0; font-size: 14px; }
+  #working-time { flex: none; color: #6e6e6e; font-variant-numeric: tabular-nums; }
+  #working-time:empty { display: none; }
   /* Working, and Claude's current step; touched: the steps of this turn above it. */
   #working { color: #8a8a8a; font-size: 14px; }
   #working.idle #working-line { visibility: hidden; pointer-events: none; }
@@ -355,7 +374,7 @@
   <div id="pastebox" class="hidden"><div id="pastebox-in"><textarea id="paste-text" rows="5" placeholder="Touch and hold here, then Paste" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea><div id="paste-row"><button type="button" id="paste-cancel">Cancel</button><button type="button" id="paste-send">Send</button></div></div></div>
   <div id="agents" class="hidden"><div id="agents-box"><div id="agents-top">Agents</div><div id="agents-rows"></div><div id="agents-steps"></div></div></div>
   <div id="goal" class="hidden"></div>
-  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span><span id="working-count"></span><span id="working-more" class="hidden" aria-hidden="true">›</span></div></div>
+  <div id="working" class="idle"><div id="steps" class="hidden"></div><div id="working-line"><span class="dot working"></span><span id="working-text">Working…</span><span id="working-time"></span><span id="working-count"></span><span id="working-more" class="hidden" aria-hidden="true">›</span></div></div>
   <div id="files" class="hidden"></div>
   <div id="slash" class="hidden"></div>
   <form id="chatbar"><button type="button" id="chat-photo" aria-label="Add a photo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><textarea id="say" rows="1" placeholder="Message" autocapitalize="sentences"></textarea><button type="submit" id="go" aria-label="Send">↑</button></form>
@@ -597,6 +616,7 @@ function onMessage(m) {
     fillSelects();
     askList();
   } else if (m.t === "done") { if (m.error) note(m.error); askList(); }
+  else if (m.t === "step") { const f = stepWait.get(m.n); stepWait.delete(m.n); f?.(m.r); }
   else if (m.t === "chat") gotChat(m);
   else if (m.t === "mode") gotMode(m);
   else if (m.t === "search") gotSearch(m);
@@ -1196,6 +1216,8 @@ function gotChat(m) {
   chat.agents = (Array.isArray(m.agents) ? m.agents : []).map((a) => ({ ...a, t0: Date.now() - a.ms }));
   $("working-more").classList.toggle("hidden", !chat.agents.length);
   agentsShow();
+  const kept = m.reset && chat.anchor?.who ? chat.anchor : null;
+  if (kept) chat.anchor = m.items.find((it) => it.who === kept.who && it.ts === kept.ts && it.t === kept.t); // (read anew: the same one)
   if (m.reset) { chat.items = []; chat.start = m.start || 0; chat.unqueued.clear(); }
   if (m.def) chat.def = m.def;
   if ("live" in m) chat.live = m.live;
@@ -1210,9 +1232,11 @@ function gotChat(m) {
   // A message of yours in the conversation (or its queue): the one sent from here that it is, no longer shown as on its
   // way. Its text, or (Claude changes some: a photo's path becomes "[Image #3]") the oldest sent before it.
   for (const it of m.items) if (it.who === "me" || it.who === "queued") {
+    const was = [...chat.pending];
     let i = chat.pending.findIndex((p) => it.t.includes((p.match || p.t).slice(0, 40)));
     if (i < 0) i = chat.pending.findIndex((p) => !it.ts || p.at <= it.ts + 60000);
     if (i >= 0) chat.pending.splice(i, 1);
+    anchorOn(it, was);
   }
   renderChat(first);
   if (first) { move($("chat"), [{ opacity: 0 }, { opacity: 1 }]); moreOlder(); }
@@ -1231,7 +1255,7 @@ $("chat").addEventListener("scroll", moreOlder, { passive: true });
 // jittered against the bounce at the end).
 $("chat").addEventListener("touchstart", () => { chatTouch = true; }, { passive: true });
 for (const ev of ["touchend", "touchcancel"]) $("chat").addEventListener(ev, () => { chatTouch = false; chatTouchEnd = Date.now(); }, { passive: true });
-$("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 80; showDown(); }, { passive: true });
+$("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = chatNear(); showDown(); }, { passive: true });
 // ↓: to the end, while the chat is not at it (a long reply shows from its start, see replyTop).
 function showDown() {
   const c = $("chat"), b = $("down");
@@ -1245,6 +1269,35 @@ $("down").onclick = () => { // (from far up: most of the way at once, the last s
   c.scrollTop = Math.max(c.scrollTop, still.matches ? end : end - 2 * c.clientHeight);
   if (!still.matches) c.scrollTo({ top: end, behavior: "smooth" });
 };
+const chatNear = () => { const c = $("chat"); return chat.glide > Date.now() || c.scrollHeight - c.scrollTop - c.clientHeight < 80; };
+// A message you send here while Claude is free: under the ones before it while they all fit, with room for a reply; else
+// it glides to the top, and the reply fills in under it. One sent while Claude works shows at the end. chat.anchor: the
+// first message (or other item) kept on the page. (As cvPlace, cvAnchorOn and cvSpace on the Mac.)
+const chatSpace = el("div", "space hidden");
+function place() {
+  const p = chat.fresh, node = p && chat.nodeOf.get(p), w = $("working");
+  chat.fresh = null;
+  if (!node) return;
+  const first = chat.nodeOf.has(chat.anchor) ? chat.anchor : chat.nodeOf.keys().next().value;
+  if (w.offsetTop + w.offsetHeight - chat.nodeOf.get(first).offsetTop <= $("chat").clientHeight * 0.65) { chat.anchor = first; return; }
+  chat.anchor = p;
+  if (!still.matches) chat.glide = Date.now() + 600;
+}
+function anchorOn(it, was) {
+  const a = chat.anchor;
+  if (a && ((was.includes(a) && !chat.pending.includes(a)) || (a.who === "queued" && it.who === "me" && it.t === a.t))) chat.anchor = it;
+}
+// Empty room under the Working line, as much as the page from the anchor leaves.
+function space() {
+  const c = $("chat"), w = $("working"), me = chat.nodeOf?.get(chat.anchor), css = me && getComputedStyle(c);
+  const room = me ? Math.floor(c.clientHeight - (w.offsetTop + w.offsetHeight - me.offsetTop) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - parseFloat(css.rowGap)) - 1 : 0;
+  chatSpace.classList.toggle("hidden", room <= 0);
+  chatSpace.style.height = Math.max(0, room) + "px";
+}
+{ // (the keyboard, a card or the steps change what is left)
+  const ro = new ResizeObserver(() => { const end = chatAtEnd; space(); if (end && !(chat.glide > Date.now()) && !chatHeld()) $("chat").scrollTop = $("chat").scrollHeight; });
+  for (const k of ["chat", "working", "ask", "btw", "cpanel", "goal"]) ro.observe($(k));
+}
 // Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
 // once per reply, instead of its end. (The key: your last message.) Returns true when it did. (As cvReplyTop on the Mac.)
 function replyTop(box, node, follow) {
@@ -1253,7 +1306,9 @@ function replyTop(box, node, follow) {
   if (chat.topOf === k || node.offsetHeight < box.clientHeight - 40) return false;
   chat.topOf = k;
   if (!follow) return false;
-  box.scrollTop = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8;
+  // (your message above it too, when that takes little of the page: it stays at the top)
+  const mine = chat.nodeOf?.get(me), from = mine && node.offsetTop - mine.offsetTop < box.clientHeight * 0.4 ? mine : node;
+  box.scrollTop = from.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (from === mine ? 14 : 8);
   return true;
 }
 // Touching the box (the keyboard comes up): the last message in view, once the page has its new height.
@@ -1411,21 +1466,58 @@ function tables(d) {
     tableSize.observe(w);
   }
 }
+// A code block's colors, by its language: comments, strings, numbers, keywords, calls. A language not known here (or
+// none, or a very long block): plain. Returns HTML. (As on the Mac: renderer.js.)
+const CV_LANGS = {};
+for (const [kind, names] of [["c", "js javascript jsx mjs cjs ts typescript tsx java c cpp c++ h hpp cs csharp go rust rs swift kotlin kt scala dart php json jsonc json5"],
+  ["css", "css scss less"], ["hash", "py python rb ruby sh bash zsh shell console yaml yml toml ini dockerfile makefile r perl"], ["dash", "sql lua"], ["diff", "diff patch"]]) for (const n of names.split(" ")) CV_LANGS[n] = kind;
+const CV_WORDS = new Set(("abstract and as async await begin break case catch class const continue create def default defer delete do done echo elif else end enum esac except export extends extern false fi final finally fn for from func function " +
+  "go if impl implements import in insert interface into is lambda let local match mod mut new nil None not null or override package pass private protected pub public raise readonly return select self static struct super switch table then this " +
+  "throw throws trait True False true try type typeof undefined union update use using val values var void where while with yield").split(" "));
+const CV_SHELL = new Set("if then elif else fi for while until do done case esac in function return break continue export local".split(" ")); // (a shell's own: others are often part of a path)
+function cvCode(code, lang) {
+  const esc = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  const kind = Object.hasOwn(CV_LANGS, lang) ? CV_LANGS[lang] : "", shell = /^(ba|z)?sh$|^(shell|console)$/.test(lang); // (shell: a command's name too)
+  if (!kind || code.length > 50000) return esc(code);
+  if (kind === "diff") return code.split("\n").map((l) => (/^\+(?!\+\+ )/.test(l) ? `<span class="t-add">${esc(l)}</span>` : /^-(?!-- )/.test(l) ? `<span class="t-del">${esc(l)}</span>` : esc(l))).join("\n");
+  const note = { c: "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)", css: "\\/\\*[\\s\\S]*?(?:\\*\\/|$)", hash: "(?<![^\\s])#[^\\n]*", dash: "--[^\\n]*" }[kind];
+  const re = new RegExp(`(${note})|("""[\\s\\S]*?"""|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\[\\s\\S]|[^\`\\\\])*\`)|((?<![\\w$])\\d[\\w.]*)|([A-Za-z_$][\\w$]*)`, "g");
+  let out = "", at = 0;
+  for (const m of code.matchAll(re)) {
+    const word = m[4], cls = m[1] ? "note" : m[2] ? "str" : m[3] ? "num" : kind !== "css" && (shell ? CV_SHELL : CV_WORDS).has(kind === "dash" ? word.toLowerCase() : word) && code[m.index - 1] !== "." ? "key" : code[m.index + word.length] === "(" || (shell && /(^|[\n;|&(])[ \t]*$/.test(code.slice(Math.max(0, m.index - 40), m.index))) ? "call" : "";
+    out += esc(code.slice(at, m.index)) + (cls ? `<span class="t-${cls}">${esc(m[0])}</span>` : esc(m[0]));
+    at = m.index + m[0].length;
+  }
+  return out + esc(code.slice(at));
+}
+// Copies text; done: once it is on the clipboard. (Where the page has no clipboard of its own, from node's text.)
+function copyText(text, node, done) {
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(done, () => {
+    const r = document.createRange(); r.selectNodeContents(node); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    if (document.execCommand("copy")) done();
+    s.removeAllRanges();
+  });
+}
+// Under the last text of a turn: copies all of it, as Claude wrote it (its Markdown).
+const CV_COPY_MARK = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8" rx="1.5"/><path d="M13.5 6v6a1.5 1.5 0 0 1-1.5 1.5H6"/></svg>';
+function copyReply(text, d) {
+  const row = el("div", "acts"), b = el("button");
+  b.type = "button";
+  b.setAttribute("aria-label", "Copy the reply");
+  b.innerHTML = CV_COPY_MARK;
+  b.onclick = () => copyText(text, d, () => { b.textContent = "✓"; setTimeout(() => { b.innerHTML = CV_COPY_MARK; }, 1500); });
+  row.append(b);
+  return row;
+}
 // A code block in a reply: Copy (at its top right) puts all of it on the clipboard.
 function copyButtons(d) {
   for (const pre of d.querySelectorAll("pre")) {
     const box = el("div", "code"), b = el("button", "copy", "Copy");
     b.type = "button";
-    b.onclick = () => {
-      const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
-      (navigator.clipboard ? navigator.clipboard.writeText(pre.textContent) : Promise.reject()).then(done, () => {
-        const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-        if (document.execCommand("copy")) done();
-        s.removeAllRanges();
-      });
-    };
+    b.onclick = () => copyText(pre.textContent, pre, () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); });
     pre.replaceWith(box);
     box.append(pre, b);
+    if (pre.dataset.lang) box.prepend(el("span", "lang", pre.dataset.lang));
   }
 }
 // How much of Claude's work the chat shows (as Claude's desktop app: Transcript view, in the ⋯ menu). normal: all its
@@ -1442,26 +1534,53 @@ function workText(steps) {
     n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
   return out[0].toUpperCase() + out.slice(1);
 }
-// That line in the chat; a click shows its steps (one step too: "Ran 1 command"). all: the steps, with no line (verbose).
-// diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
+// That line in the chat ("Ran 3 commands, 1 failed"); a click shows its steps (one step too), and a click on a step what
+// it was and what came back, as in Claude's app. all: the steps, with no line (verbose). diffs: a call's id -> the lines
+// it changed, and whether it failed; open: what is opened (a line by its first step, a step by "s:" and its id).
+const stepInfo = new Map(); // a call's id -> { r: its details, at, wait } (see chatStep in main.js)
+function stepAsk(id, then) {
+  let x = stepInfo.get(id);
+  if (x?.r?.done || (x && !x.wait && Date.now() - x.at < 3000)) return;
+  if (!x) stepInfo.set(id, x = {});
+  if (stepInfo.size > 300) stepInfo.delete(stepInfo.keys().next().value);
+  x.wait ??= new Promise((res) => { const n = ++imgN; stepWait.set(n, res); send({ t: "step", n, id }); setTimeout(() => { if (stepWait.delete(n)) res(null); }, 20000); }).catch(() => null).then((r) => { x.wait = null; x.at = Date.now(); x.r = r || { error: true }; });
+  x.wait.then(then);
+}
 function workNode(steps, diffs, open, all, after) {
   const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
   const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
-  const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
+  const line = (text, list, bad, k) => {
+    const l = el("div", "work-line more"), span = el("span", "", text);
+    if (bad) span.append(bad[0], el("em", "", bad[1]));
+    l.append(span, ...count(list), el("i", "", open.has(k) ? "⌄" : "›"));
+    l.onclick = () => { if (open.has(k)) open.delete(k); else open.add(k); after(draw); };
+    return l;
+  };
+  const io = (name, text, lang) => { const d = el("div", "work-io"), pre = el("pre"); pre.innerHTML = cvCode(text, lang); d.append(el("div", "", name), pre); return d; };
+  const row = (s) => {
+    const k = "s:" + s.id, d = el("div", "work-row");
+    d.append(line(s.t, [s], diffs.get(s.id)?.fail && ["  ", "Failed"], k));
+    if (!open.has(k)) return d;
+    stepAsk(s.id, () => { if (box.isConnected) after(draw); });
+    const r = stepInfo.get(s.id)?.r;
+    if (!r) d.append(el("div", "work-note", "Loading…"));
+    else if (r.error) d.append(el("div", "work-note", "Could not read this step."));
+    else {
+      d.append(io("Request", r.req.t, r.req.lang));
+      if (r.res) d.append(io("Response", r.res, ""));
+      else if (!r.done) d.append(el("div", "work-note", "No answer yet."));
+    }
+    return d;
+  };
   const draw = () => {
-    if (all && steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
-    const list = el("div", "work-steps");
-    if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
-    if (all) return box.replaceChildren(list);
-    const top = line(workText(steps), steps);
-    top.classList.add("more");
-    top.append(el("i", "", open.has(key) ? "⌄" : "›"));
-    top.onclick = () => { if (open.has(key)) open.delete(key); else open.add(key); after(draw); };
-    box.replaceChildren(top, ...(open.has(key) ? [list] : []));
+    const list = el("div", "work-box"), bad = steps.filter((s) => diffs.get(s.id)?.fail).length;
+    if (all || open.has(key)) list.append(...steps.map(row));
+    box.replaceChildren(...(all ? [] : [line(workText(steps), steps, bad && [", ", bad + " failed"], key)]), ...(list.childElementCount ? [list] : []));
   };
   draw();
   return box;
 }
+const stepWait = new Map(); // n -> its answer's resolve
 let openWork = new Set(), saidNodes = new WeakMap(); // (the lines opened; Claude's texts as drawn)
 const chatView = () => { const v = saved("view"); return VIEWS_OF.some(([k]) => k === v) ? v : "normal"; };
 function renderChat(toEnd) {
@@ -1472,13 +1591,13 @@ function renderChat(toEnd) {
     if (!heldSel) { heldSel = true; const go = () => { if (getSelection().isCollapsed) { document.removeEventListener("selectionchange", go); heldSel = false; renderChat(); } }; document.addEventListener("selectionchange", go); }
     return;
   }
-  const atEnd = toEnd || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const atEnd = toEnd || chatNear();
   const shown = [], queue = [];
   const lastMe = chat.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
   let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
   const view = chatView(), thinks = view === "thinking" || view === "verbose", diffs = new Map(), ends = new Set();
-  if (view !== "replies") for (const it of chat.items) if (it.who === "diff") diffs.set(it.id, it);
+  if (view !== "replies") for (const it of chat.items) if (it.who === "diff") diffs.set(it.id, { ...diffs.get(it.id), ...it });
   for (let [i, it] of chat.items.entries()) {
     if (it.task) { if (ends.has(it.task)) continue; ends.add(it.task); } // (a task's end: once, see taskEnd in main.js)
     if (it.who === "meta" || it.who === "diff") continue; // (meta: the model and effort; diff: with its step, see workNode)
@@ -1511,17 +1630,29 @@ function renderChat(toEnd) {
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return evNode(it);
-    if (it.who === "work") return workNode(it.steps, diffs, openWork, view === "verbose", (draw) => { const end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; draw(); if (end) box.scrollTop = box.scrollHeight; });
+    if (it.who === "work") return workNode(it.steps, diffs, openWork, view === "verbose", (draw) => { draw(); space(); chatAtEnd = chatNear(); showDown(); }); // (the page stays where it is)
     const made = saidNodes.get(it); // (Claude's text: the same element again, not made anew at each change)
     if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "msg me" : it.who === "thought" ? "msg sum" : "msg"); // (sum: its thinking, a turn with no text)
     if (it === replyItem) replyNode = d;
     // (your images as a small picture mark and their names, not their long paths: see meText)
     if (it.who === "me" && it.imgs?.length) { thumbs(d, it.imgs, it.ref); meText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
+    else if (it.who === "me" && it.pics) { thumbs(d, it.pics); meText(d, it.rest); } // (its pictures sent as paths: see pathPics in main.js)
     else if (it.who === "me") meText(d, it.t);
-    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); d.dataset.ts = it.ts; saidNodes.set(it, d); }
+    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); if (it.who === "claude") d.append(copyReply(it.t, d)); d.dataset.ts = it.ts; saidNodes.set(it, d); }
     return d;
   });
+  chat.nodeOf = new Map(nodes.map((d, i) => [shown[i + shown.length - nodes.length], d])); // (what each element shows: see place)
+  // Under the last text of each turn: its copy button (see copyReply). now: this turn's, hidden while Claude works.
+  let done = false, now = true;
+  for (let i = nodes.length - 1, off = shown.length - nodes.length; i >= 0; i--) {
+    const it = shown[i + off];
+    if (it.who === "me" || it.kind === "wake") { done = now = false; continue; }
+    if (it.who !== "claude") continue;
+    nodes[i].classList.toggle("final", !done);
+    nodes[i].classList.toggle("now", now);
+    done = true;
+  }
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
   const waiting = queue.filter((q) => !(Date.now() - (chat.unqueued.get(q) || 0) < 15000));
   for (const q of waiting) {
@@ -1549,6 +1680,7 @@ function renderChat(toEnd) {
       };
     } else if (scr.compacting) d.append(el("div", "wait-note", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
+    chat.nodeOf.set(p, d);
   }
   if (!nodes.length) nodes.push(el("div", "empty", chat.loaded ? "No messages yet." : "Loading…"));
   if (chat.olderBusy) nodes.unshift(el("div", "empty", "Loading earlier messages…"));
@@ -1562,7 +1694,7 @@ function renderChat(toEnd) {
   }
   // (a table scrolled sideways stays so, as it is drawn again)
   const wide = [...box.querySelectorAll(".tw")].filter((w) => w.scrollLeft).map((w) => [w.textContent, w.scrollLeft]);
-  box.replaceChildren(...nodes, $("btw"), $("cpanel"), $("ask"), $("goal"), $("working"));
+  box.replaceChildren(...nodes, $("btw"), $("cpanel"), $("ask"), $("goal"), $("working"), chatSpace);
   if (wide.length) for (const w of box.querySelectorAll(".tw")) { const o = wide.find(([t]) => w.textContent.startsWith(t)); if (o) w.scrollLeft = o[1]; }
   for (const w of box.querySelectorAll(".tw")) tableMore(w);
   // A goal of /goal's still on (set, and not met or cleared since): shown above Working, as the terminal does.
@@ -1580,10 +1712,12 @@ function renderChat(toEnd) {
   $("meta").textContent = "⋯"; // (what is chosen: in its menu)
   $("goal").replaceChildren(el("span", "ev-mark", "◎"), el("span", "", g ? "Goal: " + g : ""));
   showWorking();
+  place();
+  space();
   // (first showing: at its end, as before; its last reply counts as read from there)
   if (toEnd || !chat.loaded) replyTop(box, replyNode, false);
   if (replyTop(box, replyNode, atEnd && !toEnd && !chatHeld())) chatAtEnd = false;
-  else if (atEnd && (toEnd || !chatHeld())) box.scrollTop = box.scrollHeight;
+  else if (atEnd && (toEnd || !chatHeld())) box.scrollTo({ top: box.scrollHeight, behavior: chat.glide > Date.now() ? "smooth" : "instant" });
   showDown();
 }
 // A step as Claude does it now, for the Working line: "Searching the web", "Reading main.js".
@@ -1601,7 +1735,15 @@ function stepNow(s) {
     default: return "Using " + s.t;
   }
 }
-// Its current step ("Reading main.js") while Claude works (green), "Working in the background…" (grey) while only background
+// How long Claude has worked on this turn: since your last message, or since a turn of its own began (a check-back).
+function workFor() {
+  if (!scr.working || chat.stopAt) return "";
+  const sent = chat.pending.findLast((p) => !p.q && !p.lost), me = chat.items.findLastIndex((it) => it.who === "me"), end = chat.items.findLastIndex((it) => it.who === "turnend");
+  const from = sent ? sent.at : chat.items[end > me ? end + 1 : me]?.ts, ms = Date.now() - from;
+  return from && ms >= 1000 && ms < 86400000 ? lasted(ms) : "";
+}
+setInterval(() => { if (chatMode && !document.hidden) { const w = workFor(), n = $("working-time"); if (n.textContent !== w) n.textContent = w; } }, 1000);
+// Its current step and the time ("Reading main.js 5s") while Claude works (green), "Working in the background…" (grey) while only background
 // work runs. Touch it: the steps of this turn (since your last message) show above it, until its reply.
 let stepsOpen = false;
 function showWorking() {
@@ -1619,6 +1761,8 @@ function showWorking() {
   const more = chat.bgText || ""; // (its sub-agents and shells running, as the Mac counts them: "2 agents, 1 shell")
   $("working-text").textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
     : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…");
+  $("working-time").textContent = workFor();
+  $("chat").classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
   $("working-count").textContent = more && !stopped && (bg || !s.compacting) ? " · " + more : "";
   if (!s.working) stepsOpen = false;
   appear($("steps"), stepsOpen && !!s.working);
@@ -1783,6 +1927,7 @@ function thumbs(d, imgs, ref) {
     b.onclick = (e) => {
       e.stopPropagation();
       const show = viewImage(m.src);
+      if (m.path) { const n = ++imgN; imgWait.set(n, show); send({ t: "img", n, path: m.path }); }
       if (ref) { const n = ++imgN; imgWait.set(n, show); send({ t: "img", n, uuid: ref, i }); }
     };
     row.append(b);
@@ -1842,8 +1987,11 @@ function md(text, linkAttrs = ' target="_blank" rel="noopener"') {
     return fmt(y).replace(/\0(\d+)\0/g, (_m, n) => (Array.isArray(codes[n]) ? esc(codes[n][0]) : `<code>${esc(codes[n])}</code>`));
   };
   const out = [];
-  text.split(/^[ \t]*```[^\n]*\n?/m).forEach((part, k) => {
-    if (k % 2) { out.push(`<pre>${esc(part.replace(/\n$/, ""))}</pre>`); return; }
+  // (the parts between the ``` lines, and what each of those says after it, the language: text, "js", code, "", text, …)
+  const bits = text.split(/^[ \t]*```([^\n]*)\n?/m);
+  bits.forEach((part, j) => {
+    if (j % 2) return;
+    if (j % 4) { const lang = (/^[\w+#.-]+/.exec(bits[j - 1].trim()) || [""])[0].toLowerCase(); out.push(`<pre${lang ? ` data-lang="${lang}"` : ""}>${cvCode(part.replace(/\n$/, ""), lang)}</pre>`); return; }
     const lines = part.split("\n");
     for (let i = 0; i < lines.length; ) {
       const l = lines[i];
@@ -2119,6 +2267,7 @@ $("chatbar").onsubmit = (e) => {
   const imgs = files.filter((f) => f.url).map((f) => f.url), other = files.length - imgs.length;
   const pend = typed.startsWith("/") ? null : { t: (other ? `[${other === 1 ? "1 photo" : other + " photos"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
   if (pend) chat.pending.push(pend);
+  if (pend && !pend.q) chat.fresh = pend; // (see place)
   sayRobust(text, pend);
   for (const f of files) if (f.url) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
   files = [];

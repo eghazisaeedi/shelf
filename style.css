@@ -688,9 +688,9 @@ body.resizing .xterm { pointer-events: none; }
 /* A code block's language (at its top left) and colors (see cvCode in renderer.js). */
 .cv-lang { position: absolute; top: 7px; left: 10px; font-size: 11px; color: var(--dim); user-select: none; }
 .cv-msg pre[data-lang] { padding-top: 28px; }
-.cv-msg pre .t-note { color: var(--dim); } .cv-msg pre .t-str { color: var(--sage-hi); } .cv-msg pre .t-num { color: var(--peach); }
-.cv-msg pre .t-key { color: var(--lavender-hi); } .cv-msg pre .t-call { color: var(--slate-hi); }
-.cv-msg pre .t-add { color: var(--bg-work); } .cv-msg pre .t-del { color: var(--rose-hi); }
+:is(.cv-msg, .work-io) pre .t-note { color: var(--dim); } :is(.cv-msg, .work-io) pre .t-str { color: var(--sage-hi); } :is(.cv-msg, .work-io) pre .t-num { color: var(--peach); }
+:is(.cv-msg, .work-io) pre .t-key { color: var(--lavender-hi); } :is(.cv-msg, .work-io) pre .t-call { color: var(--slate-hi); }
+:is(.cv-msg, .work-io) pre .t-add { color: var(--bg-work); } :is(.cv-msg, .work-io) pre .t-del { color: var(--rose-hi); }
 /* Under the last text of a turn: its copy button. */
 .cv-acts { display: none; margin: 6px 0 0 -5px; }
 .cv-msg.final > .cv-acts { display: flex; }
@@ -707,7 +707,13 @@ body.resizing .xterm { pointer-events: none; }
 .cv-col .work-line b { flex: none; font-weight: 500; font-variant-numeric: tabular-nums; }
 .cv-col .work-line b.add { color: var(--bg-work); } .cv-col .work-line b.del { margin-left: -3px; color: var(--rose-hi); }
 .cv-col .work-line i { flex: none; font-style: normal; font-size: 1.15em; line-height: 1; }
-.cv-col .work-steps { margin: 4px 0 2px 3px; padding-left: 12px; border-left: 1px solid #3a3a3a; }
+.cv-col .work-line em { font-style: normal; color: var(--rose-hi); }
+.cv-col .work-box { margin: 6px 0 2px; border: 1px solid #2c2c2c; border-radius: 10px; overflow: hidden; }
+.cv-col .work-row + .work-row { border-top: 1px solid #2c2c2c; }
+.cv-col .work-row > .work-line { padding: 4px 12px; }
+.cv-col .work-io { margin: 2px 12px 8px; padding: 7px 10px 8px; background: #242424; border-radius: 6px; }
+.cv-col .work-io pre { margin: 3px 0 0; font: calc(var(--chat-font, 14px) - 2px)/1.5 var(--mono); color: #cccccc; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.cv-col .work-note { padding: 0 12px 8px; }
 .cv-col .work-line.more:hover { color: var(--fg); }
 .cv-working { color: #8a8a8a; font-size: 13px; }
 .cv-working.idle .cv-working-line { visibility: hidden; pointer-events: none; }

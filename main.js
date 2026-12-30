@@ -1291,7 +1291,11 @@ async function remoteUpload(host, local) {
   await ssh(host, `mkdir -p ${shq(dir)}`);
   return new Promise((resolve) => {
     execFile(SCP, [...SSH_OPTS, "-o", "BatchMode=yes", "-q", "-r", local, `${host}:${dir}/${name}`] /* -r: a dropped folder too */, { env: cleanEnv() },
-      (err, _out, errOut) => resolve(err ? { error: (errOut || err.message).trim() } : { path: `${dir}/${name}` }));
+      (err, _out, errOut) => {
+        // (a picture: which file here it was, for the phone's chat to show it; the last 200)
+        if (!err && imageType(local)) { state.sentPics = Object.fromEntries([...Object.entries(state.sentPics || {}), [`${dir}/${name}`, local]].slice(-200)); saveState(); }
+        resolve(err ? { error: (errOut || err.message).trim() } : { path: `${dir}/${name}` });
+      });
   });
 }
 
@@ -4195,6 +4199,12 @@ function phoneConn(ws) {
       if (!c[k]) { c[k] = true; chat(m).catch(() => {}).finally(() => { c[k] = false; }); }
     }
     else if (m.t === "say") sayText(m).catch(() => {});
+    else if (m.t === "step") chatStep(c.viewing || "", c, m.id).then((r) => say({ t: "step", n: m.n, r }), () => say({ t: "step", n: m.n, r: null }));
+    else if (m.t === "img" && m.path) { // (a picture sent as a path: only one this page was given, see pathPics)
+      let src = "";
+      try { if (c.pics?.has(m.path)) src = `data:${imageType(m.path)};base64,${fs.readFileSync(m.path).toString("base64")}`; } catch {}
+      say({ t: "img", n: m.n, src });
+    }
     else if (m.t === "img") chatImage(c.viewing || "", c, m.uuid, m.i).then((src) => say({ t: "img", n: m.n, src }), () => say({ t: "img", n: m.n, src: "" }));
     else if (m.t === "mode") { if (!c.modeBusy) { c.modeBusy = true; mode(m).catch(() => {}).finally(() => { c.modeBusy = false; }); } }
     else if (m.t === "talk") { if (m.on) talk.start(); else talk.stop(true); }
@@ -4258,6 +4268,10 @@ function phoneConn(ws) {
     // Another session shown now: an answer all the same, else the page waits 15 s before it asks for that one's.
     if (c.viewing !== id) return m.before === undefined ? say({ t: "chat", id, stale: true }) : undefined;
     if (m.before === undefined) c.quiet = !(r.items || []).length;
+    for (const it of r.items || []) if (it.who === "me" && !it.imgs && it.t[0] === "/") {
+      const x = pathPics(it.t, row.host);
+      if (x) { Object.assign(it, x); for (const y of x.pics) (c.pics ??= new Set()).add(y.path); }
+    }
     // Its status as the Mac's windows show it ([status, background work too]): for "Working in the background…".
     // (background: agents or shells running now, not only jobs scheduled for later; working: as the windows show it)
     const w = shownStatus(id), working = !!w && w[0] === "working";
@@ -4603,6 +4617,7 @@ async function readChat(p, id, m, holder) {
 // A window's chat views (see readChat): their files, by window and session.
 const winChat = new Map();
 ipcMain.handle("chat-image", (e, id, uuid, i) => chatImage(String(id || ""), winChat.get(e.sender.id + "|" + id), uuid, i));
+ipcMain.handle("chat-step", (e, id, step) => chatStep(String(id || ""), winChat.get(e.sender.id + "|" + id), step));
 ipcMain.handle("chat-read", (e, id, m) => {
   const k = e.sender.id + "|" + id;
   if (!winChat.has(k)) winChat.set(k, {});
@@ -4659,7 +4674,7 @@ ipcMain.handle("chat-view-set", (_e, on) => {
 });
 
 // A transcript's lines as the chat view shows them (the phone's and a window's): what you wrote ({ who: "me" }) and
-// what Claude wrote ({ who: "claude" }); its tool calls as steps ({ who: "step" }), and the lines an edit changed ({ who: "diff" }); what happens
+// what Claude wrote ({ who: "claude" }); its tool calls as steps ({ who: "step" }), and the lines an edit changed, or that a call failed ({ who: "diff" }); what happens
 // that matters ({ who: "event", kind }): a command's output (/goal: "Goal set: …"), a goal met, an interrupt, a
 // compaction, Claude Code's recap, an error; and the messages waiting while Claude works ({ who: "queued" }, and
 // { who: "unqueued" } when one leaves the queue). Not tool output, Claude's thinking, its sub-agents, or reminders.
@@ -4702,6 +4717,76 @@ async function chatImage(id, holder, uuid, i) {
     const mt = /^image\/(png|jpeg|gif|webp)$/.test(b.source.media_type) ? b.source.media_type : "image/png";
     return b.source.type === "base64" && b.source.data ? `data:${mt};base64,${b.source.data}` : "";
   } catch { return ""; }
+}
+// A step of the chat opened (see workNode in renderer.js): what the call was, and what came back, from its two lines in
+// the transcript: { req: { t, lang }, res (none for a read or an edit that went well), fail, done }. Null: not found.
+async function chatStep(id, holder, step) {
+  const f = holder && holder.chatFile && holder.chatFile.id === id ? holder.chatFile.f : "";
+  if (!f || !/^[\w-]{4,100}$/.test(String(step))) return null;
+  const host = id.includes("::") ? id.split("::")[0] : "", pats = [`"id":"${step}"`, `"tool_use_id":"${step}"`];
+  const out = host ? (await ssh(host, `grep -F -e ${shq(pats[0])} -e ${shq(pats[1])} ${shq(f)}`)).out
+    : await new Promise((res) => execFile("grep", ["-F", "-e", pats[0], "-e", pats[1], f], { maxBuffer: 256 << 20 }, (_e, o) => res(o || "")));
+  let use = null, result = null, info = null;
+  for (const line of String(out).split("\n")) {
+    let e;
+    try { e = JSON.parse(line); } catch { continue; }
+    for (const x of Array.isArray(e?.message?.content) ? e.message.content : []) {
+      if (x?.type === "tool_use" && x.id === step) use = x;
+      else if (x?.type === "tool_result" && x.tool_use_id === step) { result = x; info = e.toolUseResult; }
+    }
+  }
+  return use ? stepDetail(use, result, info) : null;
+}
+function stepDetail(use, result, info) {
+  const i = isMap(use.input) ? use.input : {}, fail = !!result?.is_error;
+  const clean = (x) => String(x ?? "").replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?tool_use_error>/g, "").replace(/\r\n?/g, "\n").replace(/^\n+|\s+$/g, "");
+  // (a long one: its first and last lines)
+  const short = (x) => {
+    let l = clean(x).split("\n").map((y) => (y.length > 1000 ? y.slice(0, 1000) + "…" : y));
+    if (l.length > 60) l = [...l.slice(0, 40), `… ${l.length - 60} lines left out …`, ...l.slice(-20)];
+    const t = l.join("\n");
+    return t.length > 9000 ? t.slice(0, 6000) + `\n… ${t.length - 8000} characters left out …\n` + t.slice(-2000) : t;
+  };
+  const file = String(i.file_path || i.notebook_path || ""), signed = (x, s) => (x ? String(x).split("\n").map((l) => s + l).join("\n") : "");
+  let req, quiet = false;
+  switch (use.name) {
+    case "Bash": req = { t: i.command, lang: "bash" }; break;
+    case "Read": req = { t: file + (i.offset ? `\nfrom line ${i.offset}` : "") + (i.limit ? `\n${i.limit} lines` : "") }; quiet = true; break;
+    case "Edit": case "MultiEdit": case "NotebookEdit": case "Write": {
+      const hunks = isMap(info) && Array.isArray(info.structuredPatch) ? info.structuredPatch.filter((h) => Array.isArray(h?.lines)) : [];
+      const edits = Array.isArray(i.edits) ? i.edits : [i];
+      const lines = hunks.length ? hunks.map((h) => `@@ line ${h.newStart} @@\n` + h.lines.join("\n")).join("\n")
+        : use.name === "Write" ? signed(i.content, "+") : edits.map((x) => [signed(x?.old_string, "-"), signed(x?.new_string ?? x?.new_source, "+")].filter(Boolean).join("\n")).join("\n");
+      req = { t: file + "\n" + lines, lang: "diff" };
+      quiet = true;
+      break;
+    }
+    case "Grep": case "Glob": req = { t: [i.pattern, i.path && "in " + i.path, i.glob && "files: " + i.glob].filter(Boolean).join("\n") }; break;
+    case "WebSearch": req = { t: i.query }; break;
+    case "WebFetch": req = { t: [i.url, i.prompt].filter(Boolean).join("\n\n") }; break;
+    case "Agent": case "Task": req = { t: i.prompt || i.description }; break;
+    default: req = { t: JSON.stringify(i, null, 2), lang: "json" };
+  }
+  const c = result?.content, text = typeof c === "string" ? c : Array.isArray(c) ? c.map((x) => (x?.type === "text" ? x.text : x?.type === "image" ? "[Image]" : "")).filter(Boolean).join("\n") : "";
+  return { req: { t: short(req.t), lang: req.lang || "" }, done: !!result, fail, ...(result && (fail || !quiet) ? { res: short(text) || "(no output)" } : {}) };
+}
+// The pictures a message of yours starts with, as paths (as the chat sends them): small ones, for the phone (a window
+// shows the files itself: see cvMePics in renderer.js). One sent to a host: from the file it was copied from here.
+const picSeen = new Map(); // a file, its time and size -> its thumbnail
+function pathPics(t, host) {
+  const pics = [];
+  let rest = String(t || "");
+  for (let m; pics.length < 20 && (m = /^\/(?:\\.|[^\s\\])+\.(?:png|jpe?g|gif|webp)(?=\s|$)\s*/i.exec(rest)); rest = rest.slice(m[0].length)) {
+    const p = m[0].trim().replace(/\\(.)/g, "$1"), f = host ? state.sentPics?.[p] : p;
+    try {
+      const st = fs.statSync(f), k = `${f}|${st.mtimeMs}|${st.size}`;
+      if (!st.isFile() || st.size > 20e6) break;
+      if (!picSeen.has(k)) picSeen.set(k, chatThumb({ source: { type: "base64", media_type: imageType(f), data: fs.readFileSync(f).toString("base64") } }));
+      if (picSeen.size > 200) picSeen.delete(picSeen.keys().next().value);
+      pics.push({ ...picSeen.get(k), path: f });
+    } catch { break; }
+  }
+  return pics.length ? { pics, rest } : null;
 }
 function unpasted(c) { return String(c || "").replace(/<\/?pasted_content[^>]*>/g, "").trim(); }
 function ccNote(t) { return /^<[a-z]+(?:[-_][a-z]+)+[\s>\/]/i.test(t); }
@@ -4806,7 +4891,13 @@ function chatItems(text) {
     if (e.isMeta || e.isCompactSummary || e.isVisibleInTranscriptOnly || !e.message) continue;
     const texts = (b) => (typeof b === "string" ? b : Array.isArray(b) ? b.filter((x) => x && x.type === "text").map((x) => x.text).join("\n") : "");
     if (e.type === "user") {
-      if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) { const d = editLines(e, body); if (d) out.push({ who: "diff", t: "", ...d, ts }); continue; }
+      if (Array.isArray(body) && body.some((x) => x && x.type === "tool_result")) {
+        const d = editLines(e, body);
+        if (d) out.push({ who: "diff", t: "", ...d, ts });
+        // (failed: not one you declined or stopped)
+        for (const x of body) if (x && x.type === "tool_result" && x.is_error && !/^\W*(The user doesn't want|Request interrupted)/.test(texts(x.content))) out.push({ who: "diff", t: "", id: x.tool_use_id, a: 0, d: 0, fail: true, ts });
+        continue;
+      }
       if (typeof body === "string" && body.startsWith("<task-notification>")) { taskEnd(body, ts); continue; }
       let t = texts(body).replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").replace(/<\/?pasted_content[^>]*>/g, "").trim();
       // Claude Code's own records (a command's output, a ! command, a slash command) start with its tags. A message that

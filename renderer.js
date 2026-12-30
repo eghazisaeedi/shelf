@@ -5756,6 +5756,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.491.0", items: [
+    "Chat, here and on the phone: click \"Ran 3 commands\", then a command, to see what it ran and what came back. Edits show the changed lines.",
+    "Chat, here and on the phone: a call that failed shows in red (\"1 failed\").",
+    "Phone chat: as on the Mac, your messages stay together, the working line shows the time, code has colors, a finished reply has a copy button, and pictures you send stay.",
+  ] },
   { v: "1.490.0", items: [
     "Chat: messages you send stay together on the page. A new one moves to the top only when there is no room left, and one sent while Claude works shows at the end.",
     "Chat: a picture you send stays a picture, also a screenshot dropped from its floating thumbnail.",
@@ -6523,22 +6528,48 @@ function workText(steps) {
     n.todo && "updated the to-do list", n.tool && "used " + many("tool", "tool")].filter(Boolean).join(", ");
   return out[0].toUpperCase() + out.slice(1);
 }
-// That line in the chat; a click shows its steps (one step too: "Ran 1 command"). all: the steps, with no line (verbose).
-// diffs: a call's id -> the lines it changed; open: the lines opened (by their first step).
+// That line in the chat ("Ran 3 commands, 1 failed"); a click shows its steps (one step too), and a click on a step what
+// it was and what came back, as in Claude's app. all: the steps, with no line (verbose). diffs: a call's id -> the lines
+// it changed, and whether it failed; open: what is opened (a line by its first step, a step by "s:" and its id).
+const stepInfo = new Map(); // a call's id -> { r: its details, at, wait } (see chatStep in main.js)
+function stepAsk(id, then) {
+  let x = stepInfo.get(id);
+  if (x?.r?.done || (x && !x.wait && Date.now() - x.at < 3000)) return;
+  if (!x) stepInfo.set(id, x = {});
+  if (stepInfo.size > 300) stepInfo.delete(stepInfo.keys().next().value);
+  x.wait ??= window.api.chatStep(cvKey([...terms.values()].find((t) => t.cv?.col.isConnected && t.cv.items.some((i) => i.id === id))) || "", id).catch(() => null).then((r) => { x.wait = null; x.at = Date.now(); x.r = r || { error: true }; });
+  x.wait.then(then);
+}
 function workNode(steps, diffs, open, all, after) {
   const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
   const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
-  const line = (text, list) => { const l = el("div", "work-line"); l.append(el("span", "", text), ...count(list)); return l; };
+  const line = (text, list, bad, k) => {
+    const l = el("div", "work-line more"), span = el("span", "", text);
+    if (bad) span.append(bad[0], el("em", "", bad[1]));
+    l.append(span, ...count(list), el("i", "", open.has(k) ? "⌄" : "›"));
+    l.onclick = () => { if (open.has(k)) open.delete(k); else open.add(k); after(draw); };
+    return l;
+  };
+  const io = (name, text, lang) => { const d = el("div", "work-io"), pre = el("pre"); pre.innerHTML = cvCode(text, lang); d.append(el("div", "", name), pre); return d; };
+  const row = (s) => {
+    const k = "s:" + s.id, d = el("div", "work-row");
+    d.append(line(s.t, [s], diffs.get(s.id)?.fail && ["  ", "Failed"], k));
+    if (!open.has(k)) return d;
+    stepAsk(s.id, () => { if (box.isConnected) after(draw); });
+    const r = stepInfo.get(s.id)?.r;
+    if (!r) d.append(el("div", "work-note", "Loading…"));
+    else if (r.error) d.append(el("div", "work-note", "Could not read this step."));
+    else {
+      d.append(io("Request", r.req.t, r.req.lang));
+      if (r.res) d.append(io("Response", r.res, ""));
+      else if (!r.done) d.append(el("div", "work-note", "No answer yet."));
+    }
+    return d;
+  };
   const draw = () => {
-    if (all && steps.length === 1) return box.replaceChildren(line(steps[0].t, steps));
-    const list = el("div", "work-steps");
-    if (all || open.has(key)) list.append(...steps.map((s) => line(s.t, [s])));
-    if (all) return box.replaceChildren(list);
-    const top = line(workText(steps), steps);
-    top.classList.add("more");
-    top.append(el("i", "", open.has(key) ? "⌄" : "›"));
-    top.onclick = () => { if (open.has(key)) open.delete(key); else open.add(key); after(draw); };
-    box.replaceChildren(top, ...(open.has(key) ? [list] : []));
+    const list = el("div", "work-box"), bad = steps.filter((s) => diffs.get(s.id)?.fail).length;
+    if (all || open.has(key)) list.append(...steps.map(row));
+    box.replaceChildren(...(all ? [] : [line(workText(steps), steps, bad && [", ", bad + " failed"], key)]), ...(list.childElementCount ? [list] : []));
   };
   draw();
   return box;
@@ -6563,7 +6594,7 @@ function cvRender(t, toEnd) {
   let backAt = -1;
   let seg = {}; // (the turn so far: its last thinking, whether Claude said something)
   const view = cvView(), thinks = view === "thinking" || view === "verbose", diffs = new Map(), ends = new Set();
-  if (view !== "replies") for (const it of cv.items) if (it.who === "diff") diffs.set(it.id, it);
+  if (view !== "replies") for (const it of cv.items) if (it.who === "diff") diffs.set(it.id, { ...diffs.get(it.id), ...it });
   for (let [i, it] of cv.items.entries()) {
     if (it.task) { if (ends.has(it.task)) continue; ends.add(it.task); } // (a task's end: once, see taskEnd in main.js)
     if (it.who === "meta" || it.who === "diff") continue; // (meta: the model and effort; diff: with its step, see workNode)
@@ -6596,7 +6627,7 @@ function cvRender(t, toEnd) {
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return cvEvent(it);
-    if (it.who === "work") return workNode(it.steps, diffs, cv.openWork ??= new Set(), view === "verbose", (draw) => { const end = cvAtEnd(cv); draw(); cvSpace(cv); if (end) cv.list.scrollTop = cv.list.scrollHeight; });
+    if (it.who === "work") return workNode(it.steps, diffs, cv.openWork ??= new Set(), view === "verbose", (draw) => { draw(); cvSpace(cv); cv.atEnd = cvAtEnd(cv); cvDown(cv); }); // (the page stays where it is)
     const made = cvSaid.get(it); // (Claude's text: the same element again, not made anew at each change)
     if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "cv-msg me" : it.who === "thought" ? "cv-msg sum" : "cv-msg"); // (sum: its thinking, a turn with no text)
@@ -6707,16 +6738,17 @@ for (const [kind, names] of [["c", "js javascript jsx mjs cjs ts typescript tsx 
 const CV_WORDS = new Set(("abstract and as async await begin break case catch class const continue create def default defer delete do done echo elif else end enum esac except export extends extern false fi final finally fn for from func function " +
   "go if impl implements import in insert interface into is lambda let local match mod mut new nil None not null or override package pass private protected pub public raise readonly return select self static struct super switch table then this " +
   "throw throws trait True False true try type typeof undefined union update use using val values var void where while with yield").split(" "));
+const CV_SHELL = new Set("if then elif else fi for while until do done case esac in function return break continue export local".split(" ")); // (a shell's own: others are often part of a path)
 function cvCode(code, lang) {
   const esc = (x) => x.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
-  const kind = Object.hasOwn(CV_LANGS, lang) ? CV_LANGS[lang] : "";
+  const kind = Object.hasOwn(CV_LANGS, lang) ? CV_LANGS[lang] : "", shell = /^(ba|z)?sh$|^(shell|console)$/.test(lang); // (shell: a command's name too)
   if (!kind || code.length > 50000) return esc(code);
   if (kind === "diff") return code.split("\n").map((l) => (/^\+(?!\+\+ )/.test(l) ? `<span class="t-add">${esc(l)}</span>` : /^-(?!-- )/.test(l) ? `<span class="t-del">${esc(l)}</span>` : esc(l))).join("\n");
   const note = { c: "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)", css: "\\/\\*[\\s\\S]*?(?:\\*\\/|$)", hash: "(?<![^\\s])#[^\\n]*", dash: "--[^\\n]*" }[kind];
   const re = new RegExp(`(${note})|("""[\\s\\S]*?"""|"(?:\\\\.|[^"\\\\\\n])*"|'(?:\\\\.|[^'\\\\\\n])*'|\`(?:\\\\[\\s\\S]|[^\`\\\\])*\`)|((?<![\\w$])\\d[\\w.]*)|([A-Za-z_$][\\w$]*)`, "g");
   let out = "", at = 0;
   for (const m of code.matchAll(re)) {
-    const word = m[4], cls = m[1] ? "note" : m[2] ? "str" : m[3] ? "num" : kind !== "css" && CV_WORDS.has(kind === "dash" ? word.toLowerCase() : word) && code[m.index - 1] !== "." ? "key" : code[m.index + word.length] === "(" ? "call" : "";
+    const word = m[4], cls = m[1] ? "note" : m[2] ? "str" : m[3] ? "num" : kind !== "css" && (shell ? CV_SHELL : CV_WORDS).has(kind === "dash" ? word.toLowerCase() : word) && code[m.index - 1] !== "." ? "key" : code[m.index + word.length] === "(" || (shell && /(^|[\n;|&(])[ \t]*$/.test(code.slice(Math.max(0, m.index - 40), m.index))) ? "call" : "";
     out += esc(code.slice(at, m.index)) + (cls ? `<span class="t-${cls}">${esc(m[0])}</span>` : esc(m[0]));
     at = m.index + m[0].length;
   }
