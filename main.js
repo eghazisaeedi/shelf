@@ -4563,6 +4563,32 @@ async function keepDefaults(p, host, id, cmd) {
   })().catch(() => {});
 }
 ipcMain.handle("keep-defaults", (e, host, id, cmd) => keepDefaults(panelOf(e), String(host || ""), String(id || ""), cmd));
+// The newest model of each family Claude Code knows on that machine: { opus: "claude-opus-5-6", … }, from the list it keeps
+// in its .claude.json (its own, not documented: {} without it, and the menus then show the families alone).
+const MODEL_LIST_PY = "import json,os,sys\nprint(json.dumps(list(json.load(open(os.path.expanduser(sys.argv[1]))).get('additionalModelCostsCache') or {})))";
+const modelLists = new Map(); // host and file -> { at, v }
+async function latestModels(p, host) {
+  const c = host ? hostConfig(p, host) : localConfig(p);
+  if (!c) return {};
+  const file = isDefaultOn(c, host) ? (host ? "~/.claude.json" : path.join(HOME, ".claude.json")) : host ? `${remoteDir(c)}/.claude.json` : path.join(expand(c), ".claude.json");
+  const key = host + "|" + file, had = modelLists.get(key);
+  if (had && Date.now() - had.at < 600000) return had.v;
+  const best = {};
+  try {
+    const ids = host ? JSON.parse((await ssh(host, `python3 -c ${shq(MODEL_LIST_PY)} ${file} 2>/dev/null`)).out)
+      : Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).additionalModelCostsCache || {});
+    for (const id of ids) {
+      const m = /^claude-(opus|sonnet|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(id);
+      if (!m) continue;
+      const n = +m[2] * 100 + +(m[3] || 0);
+      if (!best[m[1]] || n > best[m[1]].n) best[m[1]] = { n, id };
+    }
+  } catch { return had?.v || {}; } // (not kept: asked again next time)
+  const v = Object.fromEntries(Object.entries(best).map(([f, x]) => [f, x.id]));
+  modelLists.set(key, { at: Date.now(), v });
+  return v;
+}
+ipcMain.handle("latest-models", (e, host) => latestModels(panelOf(e), String(host || "")));
 // Claude's default model and effort on that machine (its settings.json), for a conversation that does not say which.
 async function chatDefaults(p, host, holder) {
   const defKey = host + "|" + (p && p.id); // (the phone's holder moves between hosts and workspaces)
@@ -4581,6 +4607,7 @@ async function chatDefaults(p, host, holder) {
     const on = typeof d.voice?.enabled === "boolean" ? d.voice.enabled : d.voiceEnabled === true;
     v = { model, effort: typeof effort === "string" ? effort : "", voice: { on, mode: d.voice?.mode === "tap" ? "tap" : "hold" } };
   } catch {}
+  v.models = await latestModels(p, host);
   holder.def = { at: Date.now(), key: defKey, v };
   return v;
 }

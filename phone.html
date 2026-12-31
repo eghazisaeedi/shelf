@@ -1995,9 +1995,17 @@ const MODELS = ["opus", "sonnet", "haiku", "fable"]; // (aliases: Claude resolve
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const modelName = (id) => {
   // (Also as Bedrock or Vertex name it: "us.anthropic.claude-opus-5-5-v1:0", "claude-opus-5-5@…"; a: an alias, as "opus".)
-  const m = /claude-([a-z]+)-(\d+)-(\d+)/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
+  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
   if (a) return a[1][0].toUpperCase() + a[1].slice(1).toLowerCase();
-  return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + "." + m[3] + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + (m[3] ? "." + m[3] : "") + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
+};
+// The menu's models: the newest of each family by its exact name (models: see latestModels in main.js), { label, id }; the
+// family's alone where that list is not known.
+const modelRows = (models) => MODELS.map((f) => ({ id: models?.[f] || f, label: modelName(models?.[f] || f), family: f }));
+// Whether a row is the model in use: by its exact name, or the family's alone ("Opus": its newest).
+const modelOn = (row, model) => {
+  const m = model.toLowerCase(), l = row.label.toLowerCase();
+  return m === l || m.startsWith(l + " (") || m === row.family || m.startsWith(row.family + " (") || (row.id === row.family && m.startsWith(row.family));
 };
 // Claude's modes, in the order Shift-Tab goes through them (auto only when Claude has it on); one touched: Shift-Tab
 // until the footer shows it.
@@ -2047,8 +2055,8 @@ $("meta").onclick = (e) => {
   const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
   const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
   const vrow = ([k, name]) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", chatView() === k ? "✓" : "")); r.onclick = () => { menuClose($("msheet")); saved("view", k); renderChat(); move($("chat"), [{ opacity: 0 }, { opacity: 1 }]); }; return r; };
-  $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [other(now.model)] : []),
-    ...MODELS.map((f) => row(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
+  $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !modelRows(chat.def?.models).some((r) => modelOn(r, now.model)) ? [other(now.model)] : []),
+    ...modelRows(chat.def?.models).map((r) => row(r.label, modelOn(r, now.model), "/model " + r.id, now.guess.model)),
     el("div", "group", "Effort"), ...EFFORTS.map((x) => row(x, now.effort === x, "/effort " + x, now.guess.effort)),
     el("div", "note", "Model and effort: for this session only."), el("div", "group", "Transcript view"), ...VIEWS_OF.map(vrow));
   menuOpen($("msheet"), $("meta"));

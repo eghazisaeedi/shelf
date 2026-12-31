@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld("api", {
   phoneViews: call("phone-views"),
   setKeepAlive: call("set-keep-alive"),
   keepDefaults: call("keep-defaults"),
+  latestModels: call("latest-models"),
   remoteList: call("remote-list"),
   tmuxPath: call("tmux-path"),
   remoteStop: call("remote-stop"),

@@ -2332,6 +2332,20 @@ function setFolder(f, host) {
   $("folder-btn").title = (f ? (newHost ? `${newHost}:${f}` : f) : "Choose folder") + " (⌘F)";
   updateSend();
   loadAgents();
+  loadModels();
+}
+// The start screen's models by their exact names, as Claude Code on that machine knows them (see latestModels in main.js);
+// the one chosen stays chosen, by its family.
+async function loadModels() {
+  const host = newHost, models = await window.api.latestModels(host).catch(() => ({}));
+  if (host !== newHost) return; // (another computer chosen meanwhile)
+  for (const o of $("model-select").options) {
+    const f = o.dataset.family;
+    if (!f) continue;
+    o.value = models[f] || f;
+    o.textContent = models[f] ? cvModelName(models[f]).toLowerCase() : f;
+  }
+  syncPick("model-select", "model-text");
 }
 
 function setHost(h) {
@@ -5756,6 +5770,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.494.0", items: [
+    "Models show by their exact names, as Opus 5.6: in the chat's ⋯ menu (Mac and phone) and on the start screen (⌘L). Each is the newest of its family that Claude Code on that computer knows.",
+    "For an older model, type its name in the chat, as /model claude-opus-5-5. The ⋯ menu then ticks that version.",
+  ] },
   { v: "1.493.0", items: [
     "Chat, here and on the phone: Claude's text shows line by line as it writes it, on servers too. Only in sessions started or resumed after this update.",
     "Chat, here and on the phone: a message you send slides to the top and the reply fills in under it. A long reply stays at its start; ↓ goes to the end.",
@@ -6284,9 +6302,17 @@ const CV_MODELS = ["opus", "sonnet", "haiku", "fable"]; // (aliases: Claude reso
 const CV_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const cvModelName = (id) => {
   // (Also as Bedrock or Vertex name it: "us.anthropic.claude-opus-5-5-v1:0", "claude-opus-5-5@…"; a: an alias, as "opus".)
-  const m = /claude-([a-z]+)-(\d+)-(\d+)/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
+  const m = /claude-([a-z]+)-(\d+)(?:-(\d{1,2})(?!\d))?/.exec(id || ""), a = /^(opus|sonnet|haiku|fable)\b/i.exec(id || "");
   if (a) return a[1][0].toUpperCase() + a[1].slice(1).toLowerCase();
-  return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + "." + m[3] + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
+  return m ? m[1][0].toUpperCase() + m[1].slice(1) + " " + m[2] + (m[3] ? "." + m[3] : "") + (/\[1m\]/i.test(id) ? " (1M)" : "") : id || "";
+};
+// The menu's models: the newest of each family by its exact name (models: see latestModels in main.js), { label, id }; the
+// family's alone where that list is not known.
+const cvModelRows = (models) => CV_MODELS.map((f) => ({ id: models?.[f] || f, label: cvModelName(models?.[f] || f), family: f }));
+// Whether a row is the model in use: by its exact name, or the family's alone ("Opus": its newest).
+const cvModelOn = (row, model) => {
+  const m = model.toLowerCase(), l = row.label.toLowerCase();
+  return m === l || m.startsWith(l + " (") || m === row.family || m.startsWith(row.family + " (") || (row.id === row.family && m.startsWith(row.family));
 };
 // live: as Claude's status line last said (see chatLive in main.js): the session's own. Else the conversation's last
 // request to the model, or a /model or /effort since; else Claude's defaults on that machine (def, see chatDefaults),
@@ -6362,8 +6388,8 @@ function cvMetaMenu(t, anchor) {
     b.onclick = () => { menu.remove(); try { localStorage.setItem("chatDetail", k); } catch {} cvAllAgain(); t.cv.ta.focus(); };
     return b;
   };
-  menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !CV_MODELS.some((f) => now.model.toLowerCase().startsWith(f)) ? [cvMenuOther(now.model)] : []),
-    ...CV_MODELS.map((f) => item(f[0].toUpperCase() + f.slice(1), now.model.toLowerCase().startsWith(f), "/model " + f, now.guess.model)),
+  menu.append(el("div", "cv-menu-head", "Mode"), ...CV_MODES.map(mode), sep(), el("div", "cv-menu-head", "Model"), ...(now.model && !cvModelRows(t.cv.def?.models).some((r) => cvModelOn(r, now.model)) ? [cvMenuOther(now.model)] : []),
+    ...cvModelRows(t.cv.def?.models).map((r) => item(r.label, cvModelOn(r, now.model), "/model " + r.id, now.guess.model)),
     sep(), el("div", "cv-menu-head", "Effort"), ...CV_EFFORTS.map((x) => item(x, now.effort === x, "/effort " + x, now.guess.effort)),
     sep(), el("div", "cv-menu-note", "Model and effort: for this session only."), sep(), el("div", "cv-menu-head", "Transcript view"), ...VIEWS_OF.map(vitem));
   t.cv.root.append(menu);
