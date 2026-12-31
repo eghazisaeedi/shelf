@@ -174,7 +174,7 @@
   #session.chatmode #term { position: absolute; left: 0; right: 0; top: 60px; bottom: 0; visibility: hidden; pointer-events: none; }
   #session.chatmode #keys, #session.chatmode #smaller, #session.chatmode #bigger { display: none; }
   #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar, #session:not(.chatmode) #down { display: none; }
-  #down { position: absolute; right: 14px; z-index: 5; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 17px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
+  #down { position: absolute; left: calc(50% - 18px); z-index: 5; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 17px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
   #down.hidden { display: none; }
   /* Chat or terminal: two icons side by side (as the Mac's top bar), the one shown lit. */
   #session.chatmode #tochat { display: none; } /* (the terminal shows only when asked for: its way back) */
@@ -188,7 +188,7 @@
     font-size: var(--chat-font, 16px); line-height: 1.45; color: #cccccc; } /* (the Mac's Settings > Font size + 3; #cccccc: the text color of Settings > Colors, as in the terminal) */
   #chat > :first-child { margin-top: auto; } /* (few messages: at the bottom, above the box) */
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
-  .msg.me { align-self: flex-end; max-width: 82%; padding: 9px 14px; background: color-mix(in srgb, var(--slate) 45%, var(--bg)); color: #cccccc; border-radius: 20px; }
+  .msg.me { align-self: flex-end; max-width: 82%; padding: 9px 14px; background: #242424; color: #cccccc; border-radius: 18px; }
   .msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
   .msg.me.lost { opacity: .85; }
   .q-acts { display: flex; gap: 8px; margin-top: 8px; }
@@ -206,15 +206,14 @@
   .wait-note { margin-top: 4px; font-size: 12px; color: var(--dim); }
   .lost-note { margin-top: 4px; font-size: 12px; color: #d08770; }
   /* Claude's replies as a reader expects them: paragraphs with space between, lists indented, headings, tables. */
-  .msg:not(.me) { white-space: normal; line-height: 1.55; }
+  .msg:not(.me) { white-space: normal; line-height: 1.5; }
   .msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking) */
   .msg:not(.me) p { margin: 0 0 .7em; }
   .msg:not(.me) > :last-child, .msg:not(.me) > :has(+ .acts), .msg:not(.me) li > :last-child { margin-bottom: 0; }
   .msg:not(.me) :is(ul, ol) { margin: 0 0 .7em; padding-left: 1.3em; }
   .msg:not(.me) li { margin: .2em 0; }
-  .msg:not(.me) li::marker { color: var(--peach); }
   .msg:not(.me) li :is(ul, ol) { margin: .2em 0 0; }
-  .msg:not(.me) .h { margin: .9em 0 .3em; font-weight: 600; color: var(--sand-hi); }
+  .msg:not(.me) .h { margin: .9em 0 .3em; font-weight: 600; color: #dddddd; }
   .msg:not(.me) .h:first-child { margin-top: 0; }
   /* A table: thin lines between its rows, a quiet header. Columns keep a readable width (see tables()): a table wider
      than the screen goes on to its edge, fades out there, and scrolls sideways. Words stay whole in a cell. */
@@ -226,14 +225,12 @@
   .msg > .tw table { min-width: calc(100% - 16px); }
   .tw :is(th, td) { padding: 9px 14px 9px 0; border-bottom: 1px solid #2e2e2e; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   .msg > .tw :is(th, td):last-child { padding-right: 16px; }
-  .tw th { padding-top: 2px; font-size: .93em; font-weight: 500; color: var(--dim); white-space: nowrap; }
+  .tw th { padding-top: 2px; font-size: .93em; font-weight: 600; color: #dddddd; white-space: nowrap; }
   .tw tr:last-child td { border-bottom: 0; }
   .tw .r { text-align: right; } .tw .c { text-align: center; }
   .tw code { font-size: .9em; white-space: nowrap; }
   .msg b { color: #dddddd; }
-  .msg b.h { color: var(--sand-hi); }
-  .msg .bullet { color: var(--peach); }
-  .msg a { color: var(--slate-hi); text-underline-offset: 2px; }
+  .msg a { color: #9a9a9a; text-decoration-color: #5a5a5a; text-underline-offset: 2px; }
   /* What happens (see evNode): a mark and a line, in its color. */
   .ev { --ev: #8a8a8a; display: flex; gap: 8px; align-items: baseline; padding: 2px 0 2px 10px; border-left: 2px solid color-mix(in srgb, var(--ev) 70%, transparent);
     font-size: 13px; line-height: 1.4; color: color-mix(in srgb, var(--ev) 55%, #bdbdbd); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -294,6 +291,7 @@
   /* Working, and Claude's current step; touched: the steps of this turn above it. */
   #working { color: #8a8a8a; font-size: 14px; }
   #working.idle #working-line { visibility: hidden; pointer-events: none; }
+  #working.idle .dot { animation: none; }
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
   #working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #working .dot { flex: none; width: 7px; height: 7px; }
@@ -618,6 +616,7 @@ function onMessage(m) {
   } else if (m.t === "done") { if (m.error) note(m.error); askList(); }
   else if (m.t === "step") { const f = stepWait.get(m.n); stepWait.delete(m.n); f?.(m.r); }
   else if (m.t === "chat") gotChat(m);
+  else if (m.t === "live") gotLive(m);
   else if (m.t === "mode") gotMode(m);
   else if (m.t === "search") gotSearch(m);
   else if (m.t === "ta") talkPlay(m.d);
@@ -1204,13 +1203,14 @@ function pollChat() {
   if (!chatMode || !cur || !cur.id || chat.busy || document.hidden || $("session").classList.contains("hidden")) return;
   chat.busy = true;
   chat.askedAt = Date.now();
-  send({ t: "chat", from: chat.from });
+  send({ t: "chat", from: chat.from, live: !!scr.working || !!chat.working });
 }
 setInterval(() => { if (chat.busy && Date.now() - chat.askedAt > 15000) chat.busy = false; pollChat(); }, 1500);
 function gotChat(m) {
   if (m.older) return gotOlder(m);
   chat.busy = false;
   if (!cur || m.id !== cur.id || m.error || m.stale) return; // (stale: for a session shown before)
+  const live = chat.loaded && !m.reset && chat.askedAt - (chat.readAt || 0) < 10000; // (it was showing until now: what came is new)
   chat.readAt = chat.askedAt; // (a read asked for then: see the "Not sent" check)
   if (chat.bg !== !!m.bg || chat.working !== !!m.working || chat.bgText !== (m.bgText || "")) { chat.bg = !!m.bg; chat.working = !!m.working; chat.bgText = m.bgText || ""; scr.sig = ""; readScreen(); }
   chat.agents = (Array.isArray(m.agents) ? m.agents : []).map((a) => ({ ...a, t0: Date.now() - a.ms }));
@@ -1226,6 +1226,7 @@ function gotChat(m) {
   chat.loaded = true;
   if (!m.items.length && !first && !m.reset) return;
   chat.items.push(...m.items);
+  for (const it of m.items) if (it.who === "claude" && !liveDone(it) && live) newSaid.add(it);
   // (At most 20000, and then no earlier ones loaded: they would come in above the ones dropped, with a gap.)
   if (chat.items.length > 20000) { chat.items = chat.items.slice(-20000); chat.start = 0; }
   // A message sent from here shows (faded) until it is in the conversation (Claude takes it when it is free).
@@ -1253,10 +1254,10 @@ function moreOlder() {
 $("chat").addEventListener("scroll", moreOlder, { passive: true });
 // A finger on the chat (and its scroll still going a moment after): not pulled to its end under the finger (that
 // jittered against the bounce at the end).
-$("chat").addEventListener("touchstart", () => { chatTouch = true; }, { passive: true });
+$("chat").addEventListener("touchstart", () => { chatTouch = true; if (chat.pinned) chatFree(); }, { passive: true });
 for (const ev of ["touchend", "touchcancel"]) $("chat").addEventListener(ev, () => { chatTouch = false; chatTouchEnd = Date.now(); }, { passive: true });
-$("chat").addEventListener("scroll", () => { const c = $("chat"); chatAtEnd = chatNear(); showDown(); }, { passive: true });
-// ↓: to the end, while the chat is not at it (a long reply shows from its start, see replyTop).
+$("chat").addEventListener("scroll", () => { if (chatLeft() <= 4) chat.held = false; chatAtEnd = chatNear(); showDown(); }, { passive: true });
+// ↓: to the end, while the chat is not at it (a long reply shows from its start, see follow).
 function showDown() {
   const c = $("chat"), b = $("down");
   const faint = { opacity: 0, transform: "scale(.8)" }, full = { opacity: 1, transform: "none" };
@@ -1266,22 +1267,42 @@ function showDown() {
 }
 $("down").onclick = () => { // (from far up: most of the way at once, the last screens smoothly)
   const c = $("chat"), end = c.scrollHeight - c.clientHeight;
+  chatFree();
   c.scrollTop = Math.max(c.scrollTop, still.matches ? end : end - 2 * c.clientHeight);
   if (!still.matches) c.scrollTo({ top: end, behavior: "smooth" });
 };
-const chatNear = () => { const c = $("chat"); return chat.glide > Date.now() || c.scrollHeight - c.scrollTop - c.clientHeight < 80; };
-// A message you send here while Claude is free: under the ones before it while they all fit, with room for a reply; else
-// it glides to the top, and the reply fills in under it. One sent while Claude works shows at the end. chat.anchor: the
-// first message (or other item) kept on the page. (As cvPlace, cvAnchorOn and cvSpace on the Mac.)
+const chatLeft = () => { const c = $("chat"); return c.scrollHeight - c.scrollTop - c.clientHeight; };
+const chatNear = () => !chat.held && chatLeft() < 80;
+// A line of tool calls opened or closed: it stays where it is, what it shows goes under it (as cvOpened on the Mac).
+function chatOpened(node, draw) {
+  const c = $("chat"), y = () => node.getBoundingClientRect().top, was = y(), h = c.scrollHeight;
+  if (!chat.hold) chatHold(Math.max(0, c.firstElementChild.getBoundingClientRect().top - c.getBoundingClientRect().top + c.scrollTop - parseFloat(getComputedStyle(c).paddingTop)));
+  draw();
+  space();
+  c.scrollTop += y() - was;
+  chat.held = chatLeft() > 4 && (chat.held || c.scrollHeight > h);
+  chatAtEnd = chatNear();
+  showDown();
+}
+function chatHold(px) {
+  const c = $("chat");
+  chat.hold = px;
+  c.style.paddingTop = "";
+  if (px) c.style.paddingTop = parseFloat(getComputedStyle(c).paddingTop) + px + "px";
+}
+// A message you send here while Claude is free goes to the top, and the reply fills in under it. One sent while Claude
+// works shows at the end. chat.anchor: the message (or other item) the page starts at. (As cvPlace, cvSlide, cvAnchorOn
+// and cvSpace on the Mac.)
 const chatSpace = el("div", "space hidden");
 function place() {
-  const p = chat.fresh, node = p && chat.nodeOf.get(p), w = $("working");
+  const p = chat.fresh;
   chat.fresh = null;
-  if (!node) return;
-  const first = chat.nodeOf.has(chat.anchor) ? chat.anchor : chat.nodeOf.keys().next().value;
-  if (w.offsetTop + w.offsetHeight - chat.nodeOf.get(first).offsetTop <= $("chat").clientHeight * 0.65) { chat.anchor = first; return; }
-  chat.anchor = p;
-  if (!still.matches) chat.glide = Date.now() + 600;
+  if (p && chat.nodeOf.has(p)) chat.anchor = p;
+}
+function slide(was) {
+  const p = chat.sent, node = p && chat.nodeOf.get(p);
+  chat.sent = null;
+  if (node) for (const n of [node, $("working")]) move(n, [{ transform: `translateY(${Math.abs($("chat").scrollTop - was) > 60 ? 72 : 8}px)` }, { transform: "none" }], 280);
 }
 function anchorOn(it, was) {
   const a = chat.anchor;
@@ -1290,27 +1311,41 @@ function anchorOn(it, was) {
 // Empty room under the Working line, as much as the page from the anchor leaves.
 function space() {
   const c = $("chat"), w = $("working"), me = chat.nodeOf?.get(chat.anchor), css = me && getComputedStyle(c);
-  const room = me ? Math.floor(c.clientHeight - (w.offsetTop + w.offsetHeight - me.offsetTop) - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) - parseFloat(css.rowGap)) - 1 : 0;
-  chatSpace.classList.toggle("hidden", room <= 0);
+  const room = me ? Math.floor(c.clientHeight - (w.offsetTop + w.offsetHeight - me.offsetTop) - parseFloat(css.paddingTop) + (chat.hold || 0) - parseFloat(css.paddingBottom) - parseFloat(css.rowGap)) - 1 : 0;
+  const gap = me ? parseFloat(css.rowGap) : 0; // (less than its own gap wanted: a margin takes the rest off)
+  chatSpace.classList.toggle("hidden", room <= -gap);
   chatSpace.style.height = Math.max(0, room) + "px";
+  chatSpace.style.marginTop = Math.min(0, room) + "px";
 }
 { // (the keyboard, a card or the steps change what is left)
-  const ro = new ResizeObserver(() => { const end = chatAtEnd; space(); if (end && !(chat.glide > Date.now()) && !chatHeld()) $("chat").scrollTop = $("chat").scrollHeight; });
+  const ro = new ResizeObserver(() => { const end = chatAtEnd && !chat.pinned; space(); if (end && !chatHeld()) $("chat").scrollTop = $("chat").scrollHeight; });
   for (const k of ["chat", "working", "ask", "btw", "cpanel", "goal"]) ro.observe($(k));
 }
-// Claude's reply to your last message, once it is taller than the chat: shown from its start (read down from there),
-// once per reply, instead of its end. (The key: your last message.) Returns true when it did. (As cvReplyTop on the Mac.)
-function replyTop(box, node, follow) {
-  if (!node) return false;
-  const me = chat.items.findLast((it) => it.who === "me"), k = (me ? `${me.ts}|${me.t}` : "") + (chatView() === "replies" ? "" : node.dataset.ts);
-  if (chat.topOf === k || node.offsetHeight < box.clientHeight - 40) return false;
-  chat.topOf = k;
-  if (!follow) return false;
-  // (your message above it too, when that takes little of the page: it stays at the top)
-  const mine = chat.nodeOf?.get(me), from = mine && node.offsetTop - mine.offsetTop < box.clientHeight * 0.4 ? mine : node;
-  box.scrollTop = from.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - (from === mine ? 14 : 8);
-  return true;
+// The chat at its end goes on with what comes, but not past the start of Claude's reply (as cvFollow on the Mac).
+function follow(node, end, toEnd) {
+  const box = $("chat"), max = box.scrollHeight - box.clientHeight;
+  chat.replyNode = node;
+  if (toEnd) { chat.pinned = false; chat.topOf = node; }
+  if (!end) return;
+  let to = max + 1;
+  if (node && chat.topOf !== node) {
+    const y = (n) => n.offsetTop - (n.offsetParent === box ? 0 : box.offsetTop); // (not where it is while it slides)
+    const me = chat.nodeOf.get(chat.items.findLast((it) => it.who === "me")), mine = me && me === chat.nodeOf.get(chat.anchor) && node.offsetTop - me.offsetTop < box.clientHeight * 0.4;
+    const top = y(mine ? me : node) - (mine ? 14 : 8);
+    if (top < max - 4) {
+      const long = node.offsetHeight >= box.clientHeight - 40;
+      chat.pinned = !long;
+      if (long) { chat.held = true; chat.topOf = node; }
+      chatAtEnd = false;
+      if (Math.abs(top - box.scrollTop) > 2) box.scrollTo({ top, behavior: Math.abs(top - box.scrollTop) > 60 && !still.matches ? "smooth" : "instant" });
+      return;
+    }
+    to = Math.min(to, Math.max(top, box.scrollTop));
+  }
+  chat.pinned = false;
+  box.scrollTop = to;
 }
+function chatFree() { chat.pinned = false; chat.topOf = chat.replyNode; }
 // Touching the box (the keyboard comes up): the last message in view, once the page has its new height.
 $("say").addEventListener("focus", () => { if (chatAtEnd) for (const ms of [100, 350, 700]) setTimeout(() => { const c = $("chat"); c.scrollTop = c.scrollHeight; }, ms); });
 setInterval(() => { if (chat.olderBusy && Date.now() - chat.olderBusy > 20000) chat.olderBusy = 0; }, 5000);
@@ -1321,6 +1356,7 @@ function gotOlder(m) {
   const box = $("chat"), h = box.scrollHeight, top = box.scrollTop;
   chat.start = m.start;
   chat.items = [...m.items, ...chat.items];
+  chatHold(0);
   renderChat();
   box.scrollTop = top + (box.scrollHeight - h);
   moreOlder(); // (still at the top: nothing to show in that part, or too little)
@@ -1359,7 +1395,7 @@ function showPanel(lines, b) {
   const sig = JSON.stringify(p);
   if (sig === panelSig) return true;
   panelSig = sig;
-  const chatBox = $("chat"), atEnd = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 80;
+  const chatBox = $("chat"), atEnd = !chat.held && chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 80;
   const key = (d) => send({ t: "in", d }), btn = (label, cls, run) => { const x = el("button", cls, label); x.type = "button"; x.onclick = run; return x; };
   const tabs = el("div", "tabs");
   if (p.cur) for (const [i, n] of p.tabs.entries()) tabs.append(btn(n, n === p.cur ? "on" : "", () => { const d = i - p.tabs.indexOf(p.cur); if (d) key((d > 0 ? "\x1b[C" : "\x1b[D").repeat(Math.abs(d))); }));
@@ -1434,7 +1470,7 @@ setInterval(() => {
   if (!ours) {
     const sig = question + "\n" + text;
     if (sig !== btw.sig) {
-      const chatBox = $("chat"), atEnd = chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 80;
+      const chatBox = $("chat"), atEnd = !chat.held && chatBox.scrollHeight - chatBox.scrollTop - chatBox.clientHeight < 80;
       btw.sig = sig;
       const a = el("div", "a");
       if (text && !BTW_LOADING.test(text)) a.innerHTML = md(text); else a.textContent = "Answering…";
@@ -1520,6 +1556,112 @@ function copyButtons(d) {
     if (pre.dataset.lang) box.prepend(el("span", "lang", pre.dataset.lang));
   }
 }
+// A text of Claude's that just came: its words fade in a few at a time, each block rising a little; only the blocks given,
+// for a text that grows. The live text, before the conversation has it: chat.streams. (As cvReveal, onChatLive, cvGrow
+// and cvLabel on the Mac: see renderer.js.)
+const newSaid = new WeakSet(); // Claude's texts that just came, not drawn yet
+function reveal(d, blocks) {
+  if (document.hidden || still.matches) return;
+  const FADE = 220, RISE = 300, steps = [], spans = [], anims = [];
+  const per = Math.max(4, Math.ceil(d.textContent.split(/\s+/).length / 60)); // (words at a time)
+  const part = (x) => { // a block: [what fades or rises at that step, ...] for each of its steps
+    const first = [[x, "rise"], [x, "fade"]];
+    steps.push(first);
+    if (x.matches(".code, .tw, table, hr")) return; // (whole)
+    const walk = document.createTreeWalker(x, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (n) => (n.parentElement.closest("code") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)), found = [];
+    while (walk.nextNode()) found.push(walk.currentNode);
+    let step = first, words = 0;
+    const add = (n, count) => {
+      if (words >= per) { steps.push(step = []); words = 0; }
+      words += count;
+      if (step !== first) step.push([n, "fade"]); // (the first ones: with the block)
+    };
+    for (const n of found) {
+      if (n.nodeType === 1) { if (n.matches("li")) { words = per; add(n, 0); } else if (n.matches("code")) add(n, 1); continue; } // (a list inside: its marks too)
+      const bits = n.data.match(new RegExp(`\\s*(?:\\S+\\s*){1,${per}}`, "g"));
+      if (!bits) continue;
+      n.replaceWith(...bits.map((b) => { const s = el("span", "", b); spans.push(s); add(s, b.trim().split(/\s+/).length); return s; }));
+    }
+  };
+  for (const b of blocks || [...d.children]) if (b.matches("ul, ol")) [...b.children].forEach(part); else if (!b.matches(".acts")) part(b);
+  if (!steps.length) return;
+  const gap = Math.min(45, 1150 / steps.length), wait = blocks ? Math.max(0, Math.min(600, (d.revealTo || 0) - Date.now())) : 0;
+  d.revealTo = Date.now() + wait + steps.length * gap;
+  steps.forEach((list, i) => {
+    for (const [n, how] of list) anims.push(how === "fade" ? n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, delay: wait + i * gap, fill: "backwards" })
+      : n.animate([{ transform: "translateY(10px)" }, { transform: "none" }], { duration: RISE, delay: wait + i * gap, easing: "cubic-bezier(.2, .7, .3, 1)", fill: "backwards" }));
+  });
+  const acts = !blocks && d.querySelector(":scope > .acts");
+  if (acts) anims.push(acts.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, delay: steps.length * gap, fill: "backwards" }));
+  const all = () => { for (const a of anims) a.finish(); };
+  d.addEventListener("touchstart", all, { once: true });
+  // Then its text whole again, as it was; text selected in it: once that is let go (it would take the selection away).
+  const whole = () => {
+    const sel = getSelection();
+    if (!sel.isCollapsed && sel.containsNode(d, true)) return setTimeout(whole, 1000);
+    d.removeEventListener("touchstart", all);
+    const at = new Set(spans.map((s) => s.parentNode));
+    for (const s of spans) s.replaceWith(...s.childNodes);
+    for (const x of at) x?.normalize();
+  };
+  setTimeout(whole, wait + steps.length * gap + RISE + 50);
+}
+function gotLive(m) {
+  if (!cur || m.id !== cur.id || !chatMode || !chat.loaded || chat.streamed?.has(m.mid) || !m.text.trim()) return;
+  let s = (chat.streams ??= []).find((x) => x.mid === m.mid);
+  if (!s) chat.streams.push(s = { mid: m.mid, it: { who: "claude", t: "", ts: Date.now() }, node: el("div", "msg") });
+  Object.assign(s, { final: m.final, at: Date.now() });
+  s.it.t = m.text.trim();
+  saidNodes.set(s.it, s.node);
+  if (chat.items.slice(-20).some((it) => it.who === "claude" && it.ts > s.it.ts - 60000 && it.t.startsWith(s.it.t) && saidNodes.get(it) !== s.node)) { liveOff(s); return s.node.isConnected && renderChat(); }
+  const sel = getSelection();
+  if (!s.node.isConnected || (!sel.isCollapsed && $("chat").contains(sel.anchorNode))) return renderChat();
+  const end = chatNear() || chat.pinned;
+  grow(s.node, s.it.t);
+  for (const w of s.node.querySelectorAll(".tw")) tableMore(w);
+  space();
+  follow(s.node, end && !chatHeld());
+  showDown();
+}
+function liveDone(it) {
+  const s = chat.streams?.find((x) => x.it.t && it.t.startsWith(x.it.t));
+  if (!s || saidNodes.has(it)) return false;
+  grow(s.node, it.t);
+  s.node.append(copyReply(it.t, s.node));
+  s.node.dataset.ts = it.ts;
+  saidNodes.set(it, s.node);
+  if (chat.anchor === s.it) chat.anchor = it;
+  liveOff(s);
+  return true;
+}
+function liveOff(s) { (chat.streamed ??= new Set()).add(s.mid); chat.streams = chat.streams.filter((x) => x !== s); }
+setInterval(() => { // (one the conversation never got: gone after a while)
+  const old = (chat.streams || []).filter((s) => Date.now() - s.at > 8000 && (chat.readAt || 0) > s.at + 5000 && (s.final || !scr.working));
+  for (const s of old) liveOff(s);
+  if (old.length) renderChat();
+}, 2000);
+const blockSrc = new WeakMap(); // a block -> its HTML as made
+function grow(d, text) {
+  const next = el("div"), fresh = [];
+  next.innerHTML = md(text);
+  copyButtons(next); tables(next);
+  const src = (x) => { if (!blockSrc.has(x)) blockSrc.set(x, x.outerHTML); return blockSrc.get(x); };
+  const merge = (a, b) => {
+    const old = [...a.children].filter((x) => !x.matches(".acts")), now = [...b.children];
+    now.forEach((n, i) => {
+      const o = old[i];
+      for (const x of [n, ...n.querySelectorAll("li, tbody, tr")]) src(x);
+      if (!o) { a.append(n); fresh.push(n); }
+      else if (src(o) === src(n)) return;
+      else if (o.tagName === n.tagName && n.matches("ul, ol, table, tbody")) { blockSrc.set(o, src(n)); merge(o, n); }
+      else o.replaceWith(n);
+    });
+    for (const x of old.slice(now.length)) x.remove();
+  };
+  merge(d, next);
+  if (fresh.length) reveal(d, fresh);
+}
+const label = (n, text) => { if (n.textContent !== text) { n.textContent = text; move(n, [{ opacity: 0 }, { opacity: 1 }], 150); } };
 // How much of Claude's work the chat shows (as Claude's desktop app: Transcript view, in the ⋯ menu). normal: all its
 // notes, and the tool calls between them as one line; thinking: its thinking too; verbose: each tool call, and its
 // thinking; replies: only the last text of each turn (the chat before 1.486).
@@ -1546,6 +1688,7 @@ function stepAsk(id, then) {
   x.wait ??= new Promise((res) => { const n = ++imgN; stepWait.set(n, res); send({ t: "step", n, id }); setTimeout(() => { if (stepWait.delete(n)) res(null); }, 20000); }).catch(() => null).then((r) => { x.wait = null; x.at = Date.now(); x.r = r || { error: true }; });
   x.wait.then(then);
 }
+const workSaid = new Map(); // a run of tool calls (its first) -> its line as last shown
 function workNode(steps, diffs, open, all, after) {
   const box = el("div", "work"), key = steps[0].id || steps[0].ts + steps[0].t;
   const count = (list) => { const a = list.reduce((x, s) => x + (diffs.get(s.id)?.a || 0), 0), d = list.reduce((x, s) => x + (diffs.get(s.id)?.d || 0), 0); return a || d ? [el("b", "add", "+" + a), el("b", "del", "−" + d)] : []; };
@@ -1553,7 +1696,16 @@ function workNode(steps, diffs, open, all, after) {
     const l = el("div", "work-line more"), span = el("span", "", text);
     if (bad) span.append(bad[0], el("em", "", bad[1]));
     l.append(span, ...count(list), el("i", "", open.has(k) ? "⌄" : "›"));
-    l.onclick = () => { if (open.has(k)) open.delete(k); else open.add(k); after(draw); };
+    l.onclick = () => {
+      if (open.has(k)) open.delete(k); else open.add(k);
+      // (a step's details are asked for first: opened once with them, not first with "Loading…", unless they take long)
+      const id = open.has(k) && k.startsWith("s:") && k.slice(2);
+      if (!id || stepInfo.get(id)?.r) return after.call(box, draw);
+      let done = false;
+      const show = () => { if (!done && box.isConnected) after.call(box, draw); done = true; };
+      stepAsk(id, show);
+      setTimeout(show, 300);
+    };
     return l;
   };
   const io = (name, text, lang) => { const d = el("div", "work-io"), pre = el("pre"); pre.innerHTML = cvCode(text, lang); d.append(el("div", "", name), pre); return d; };
@@ -1561,7 +1713,7 @@ function workNode(steps, diffs, open, all, after) {
     const k = "s:" + s.id, d = el("div", "work-row");
     d.append(line(s.t, [s], diffs.get(s.id)?.fail && ["  ", "Failed"], k));
     if (!open.has(k)) return d;
-    stepAsk(s.id, () => { if (box.isConnected) after(draw); });
+    stepAsk(s.id, () => { if (box.isConnected) after.call(box, draw); });
     const r = stepInfo.get(s.id)?.r;
     if (!r) d.append(el("div", "work-note", "Loading…"));
     else if (r.error) d.append(el("div", "work-note", "Could not read this step."));
@@ -1575,7 +1727,11 @@ function workNode(steps, diffs, open, all, after) {
   const draw = () => {
     const list = el("div", "work-box"), bad = steps.filter((s) => diffs.get(s.id)?.fail).length;
     if (all || open.has(key)) list.append(...steps.map(row));
-    box.replaceChildren(...(all ? [] : [line(workText(steps), steps, bad && [", ", bad + " failed"], key)]), ...(list.childElementCount ? [list] : []));
+    const text = workText(steps), was = workSaid.get(key);
+    if (workSaid.size > 500) workSaid.clear();
+    workSaid.set(key, text);
+    box.replaceChildren(...(all ? [] : [line(text, steps, bad && [", ", bad + " failed"], key)]), ...(list.childElementCount ? [list] : []));
+    if (!all && was && was !== text) move(box.querySelector(".work-line span"), [{ opacity: 0 }, { opacity: 1 }], 150);
   };
   draw();
   return box;
@@ -1591,7 +1747,9 @@ function renderChat(toEnd) {
     if (!heldSel) { heldSel = true; const go = () => { if (getSelection().isCollapsed) { document.removeEventListener("selectionchange", go); heldSel = false; renderChat(); } }; document.addEventListener("selectionchange", go); }
     return;
   }
-  const atEnd = toEnd || chatNear();
+  if (toEnd) chat.held = false;
+  const wasTop = box.scrollTop, atEnd = toEnd || chatNear() || chat.pinned;
+  if (toEnd || (atEnd && !chatHeld() && chat.hold)) chatHold(0); // (at its end: it looks the same without)
   const shown = [], queue = [];
   const lastMe = chat.items.findLastIndex((it) => it.who === "me");
   let backAt = -1;
@@ -1623,14 +1781,15 @@ function renderChat(toEnd) {
     const prev = shown[shown.length - 1], said = (x) => x?.who === "claude" || x?.who === "thought";
     if (view === "replies" && said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
+  for (const s of chat.streams || []) { shown.push(s.it); grow(s.node, s.it.t); } // (Claude's text as it writes it)
   // (one step so far, and Claude at it: the Working line says it)
   if (scr.working && shown[shown.length - 1]?.who === "work" && shown[shown.length - 1].steps.length === 1) shown.pop();
   const lastShown = shown[shown.length - 1];
-  const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && chat.items.lastIndexOf(lastShown) > lastMe ? lastShown : null;
+  const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && (chat.streams?.some((s) => s.it === lastShown) || chat.items.lastIndexOf(lastShown) > lastMe) ? lastShown : null;
   let replyNode = null;
   const nodes = shown.slice(-2000).map((it) => {
     if (it.who === "event") return evNode(it);
-    if (it.who === "work") return workNode(it.steps, diffs, openWork, view === "verbose", (draw) => { draw(); space(); chatAtEnd = chatNear(); showDown(); }); // (the page stays where it is)
+    if (it.who === "work") return workNode(it.steps, diffs, openWork, view === "verbose", function (draw) { chatOpened(this, draw); });
     const made = saidNodes.get(it); // (Claude's text: the same element again, not made anew at each change)
     if (made) { if (it === replyItem) replyNode = made; return made; }
     const d = el("div", it.who === "me" ? "msg me" : it.who === "thought" ? "msg sum" : "msg"); // (sum: its thinking, a turn with no text)
@@ -1639,7 +1798,7 @@ function renderChat(toEnd) {
     if (it.who === "me" && it.imgs?.length) { thumbs(d, it.imgs, it.ref); meText(d, it.t.replace(/\[Image #\d+\]\s*/g, "").trim()); } // (its pictures: small, above its text)
     else if (it.who === "me" && it.pics) { thumbs(d, it.pics); meText(d, it.rest); } // (its pictures sent as paths: see pathPics in main.js)
     else if (it.who === "me") meText(d, it.t);
-    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); if (it.who === "claude") d.append(copyReply(it.t, d)); d.dataset.ts = it.ts; saidNodes.set(it, d); }
+    else { d.innerHTML = md(it.t); copyButtons(d); tables(d); if (it.who === "claude") d.append(copyReply(it.t, d)); d.dataset.ts = it.ts; saidNodes.set(it, d); if (newSaid.delete(it)) reveal(d); }
     return d;
   });
   chat.nodeOf = new Map(nodes.map((d, i) => [shown[i + shown.length - nodes.length], d])); // (what each element shows: see place)
@@ -1714,10 +1873,8 @@ function renderChat(toEnd) {
   showWorking();
   place();
   space();
-  // (first showing: at its end, as before; its last reply counts as read from there)
-  if (toEnd || !chat.loaded) replyTop(box, replyNode, false);
-  if (replyTop(box, replyNode, atEnd && !toEnd && !chatHeld())) chatAtEnd = false;
-  else if (atEnd && (toEnd || !chatHeld())) box.scrollTo({ top: box.scrollHeight, behavior: chat.glide > Date.now() ? "smooth" : "instant" });
+  follow(replyNode, atEnd && (toEnd || !chatHeld()), toEnd || !chat.loaded);
+  slide(wasTop);
   showDown();
 }
 // A step as Claude does it now, for the Working line: "Searching the web", "Reading main.js".
@@ -1759,8 +1916,8 @@ function showWorking() {
   $("working-line").firstChild.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
   const steps = chat.items.slice(k).filter((it) => it.who === "step"), last = steps[steps.length - 1];
   const more = chat.bgText || ""; // (its sub-agents and shells running, as the Mac counts them: "2 agents, 1 shell")
-  $("working-text").textContent = stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
-    : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…");
+  label($("working-text"), stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
+    : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…"));
   $("working-time").textContent = workFor();
   $("chat").classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
   $("working-count").textContent = more && !stopped && (bg || !s.compacting) ? " · " + more : "";
@@ -1770,7 +1927,7 @@ function showWorking() {
 }
 $("working-line").onclick = () => {
   if (chat.agents?.length) { agentsFill(); sheetOpen($("agents")); return; }
-  const box = $("chat"), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
+  const box = $("chat"), end = !chat.held && box.scrollHeight - box.scrollTop - box.clientHeight < 80; stepsOpen = !stepsOpen; showWorking(); if (end) box.scrollTop = box.scrollHeight; };
 // Claude's sub-agents (touch Working while there are some): what each does now and for how long; one that ended stays
 // a minute (failed: 5). A row stays the same element, so that only what changes in it fades. Under them, the steps of
 // this turn, which the line shows when there are no agents.
@@ -2155,7 +2312,7 @@ function readScreen() {
   // Claude at work after you sent: it has your messages (its conversation shows them a moment later): not grey now.
   if (s.working && chat.pending.some((p) => !p.ok)) { for (const p of chat.pending) p.ok = true; renderChat(); }
   if (was !== !!s.compacting && chat.pending.length) renderChat(); // (its messages' "Queued · sends after compacting")
-  const box = $("chat"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const box = $("chat"), atEnd = !chat.held && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   showWorking();
   const a = $("ask");
   appear(a, !!s.ask);
@@ -2267,7 +2424,7 @@ $("chatbar").onsubmit = (e) => {
   const imgs = files.filter((f) => f.url).map((f) => f.url), other = files.length - imgs.length;
   const pend = typed.startsWith("/") ? null : { t: (other ? `[${other === 1 ? "1 photo" : other + " photos"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
   if (pend) chat.pending.push(pend);
-  if (pend && !pend.q) chat.fresh = pend; // (see place)
+  if (pend) { chat.sent = pend; if (!pend.q) chat.fresh = pend; } // (see place, slide)
   sayRobust(text, pend);
   for (const f of files) if (f.url) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
   files = [];

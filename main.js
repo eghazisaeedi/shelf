@@ -802,7 +802,7 @@ function ssh(host, command, input) {
 const promptFile = (dir, sid) => `${dir}/${sid}.txt`;
 function claudeCmd(args, file, config, host, cwd = "", prog = "claude") {
   const i = args.indexOf("--");
-  const env = claudeEnv(config, host) + claudeBin(config, host, args, cwd, [STATUS_SET], prog);
+  const env = claudeEnv(config, host) + claudeBin(config, host, args, cwd, [STATUS_SET, LIVE_SET], prog);
   if (i < 0 || !file) return env + args.map((a) => " " + shq(a)).join("");
   return env + args.slice(0, i + 1).map((a) => " " + shq(a)).join("") + ` "$(cat ${file} && rm -f ${file})"`;
 }
@@ -854,10 +854,31 @@ const STATUS_SH = [
   "exit 0",
 ].join("\n") + "\n";
 const STATUS_SET = '\\"statusLine\\":{\\"type\\":\\"command\\",\\"command\\":\\"sh $HOME/.cache/shelf/statusline.sh\\"}';
+// Claude's text as it writes it, for the chat view: its MessageDisplay hook gives each part of a message once its lines
+// are whole (the conversation file has a message only when it is done, some of them seconds later). Each part is a line
+// of live/<session>.jsonl (see liveFollow). It prints nothing, so Claude shows its text as it is; Claude waits for it,
+// so it starts no other program but at a message's start (index 0: the file begun again past 500 KB, old ones removed).
+const LIVE_SH = [
+  "# Shelf: Claude's text as it comes, saved for Shelf's chat view.",
+  "umask 077",
+  "j=$(cat)",
+  "s=${j#*'\"session_id\":\"'}; s=${s%%'\"'*}",
+  'case "$s" in ""|*[!0-9a-fA-F-]*) exit 0 ;; esac',
+  'd="$HOME/.cache/shelf/live"; f="$d/$s.jsonl"',
+  "case \"$j\" in *'\"index\":0,'*)",
+  '  mkdir -p "$d"',
+  '  find "$d" -type f -name "*.jsonl" -mtime +7 -exec rm -f {} + 2>/dev/null',
+  '  if [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 500000 ]; then : > "$f"; fi ;;',
+  "esac",
+  "printf '%s\\n' \"$j\" >> \"$f\"",
+  "exit 0",
+].join("\n") + "\n";
+const LIVE_SET = '\\"hooks\\":{\\"MessageDisplay\\":[{\\"hooks\\":[{\\"type\\":\\"command\\",\\"command\\":\\"sh $HOME/.cache/shelf/live.sh\\",\\"timeout\\":3}]}]}';
 try {
   const dir = path.join(HOME, ".cache", "shelf");
   fs.mkdirSync(path.join(dir, "status"), { recursive: true });
   fs.writeFileSync(path.join(dir, "statusline.sh"), STATUS_SH, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, "live.sh"), LIVE_SH, { mode: 0o755 });
   const old = Date.now() - 7 * 86400000; // (a week after its session last showed)
   for (const n of fs.readdirSync(path.join(dir, "status"))) {
     const f = path.join(dir, "status", n);
@@ -872,7 +893,7 @@ const promptOf = (args) => (args.indexOf("--") >= 0 ? args[args.indexOf("--") + 
 // is off by now, it becomes a temporary tmux session ("shelfx-<id>") that tmux ends when Shelf detaches.
 // Shelf's tmux settings on a host: written each time and loaded into a running tmux, so fixes reach kept sessions.
 const remoteTmuxConf = () => `mkdir -p ~/.cache/shelf && case "$(tmux -V 2>/dev/null)" in "tmux 1."*) ` +
-  `printf '%s\\n' ${shq(TMUX_CONF)} ;; *) printf '%s\\n' ${shq(TMUX_CONF_NEW)} ;; esac > ~/.cache/shelf/tmux.conf && printf '%s' ${shq(STATUS_SH)} > ~/.cache/shelf/statusline.sh`;
+  `printf '%s\\n' ${shq(TMUX_CONF)} ;; *) printf '%s\\n' ${shq(TMUX_CONF_NEW)} ;; esac > ~/.cache/shelf/tmux.conf && printf '%s' ${shq(STATUS_SH)} > ~/.cache/shelf/statusline.sh && printf '%s' ${shq(LIVE_SH)} > ~/.cache/shelf/live.sh`;
 function remoteClaudeCmd(host, sid, cwd, args, file, config, prog) {
   const claude = claudeCmd(args, file, config, host, cwd, prog);
   const rmf = file ? `rm -f ${file}; ` : ""; // (attached to one that runs already: its first prompt is not read)
@@ -4285,6 +4306,8 @@ function phoneConn(ws) {
     const running = agents.filter((a) => a.st === "running").length;
     if (!w && running) { bg = true; bgText = `${running} agent${running > 1 ? "s" : ""}`; } // (as bgLabel in renderer.js)
     say({ t: "chat", id, ...r, bg, working, bgText, agents });
+    // Claude's text as it writes it (m.live: the page sees Claude at work).
+    if (m.live && c.visible !== false) liveFollow(id, c.liveKey ??= "p" + crypto.randomUUID(), (x) => { if (!c.closed && c.viewing === id) say({ t: "live", ...x }); });
   };
   const sayText = async (m) => {
     // The page waits for this answer (n: its number): no terminal here for it (just after it connected again, say),
@@ -4614,6 +4637,83 @@ async function readChat(p, id, m, holder) {
       ...(fresh ? { def: await chatDefaults(p, host, holder) } : {}) };
   } catch (e) { holder.chatFile = null; return { older, error: "Could not read the conversation.", why: String(e?.message || e).slice(0, 300) }; }
 }
+// Claude's text as it writes it (see LIVE_SH), for the chats that show it: a window's, a phone's. Each asks again (see
+// chat-follow) while Claude works; 8 s after the last time it stops. One reader a session: on this Mac its file is
+// looked at 8 times a second; on a host one tail over ssh. say({ id, mid, text, final }): a message's text so far.
+const liveOnes = new Map(); // a session's id -> { subs: who -> { say, until }, stop, cur }
+function liveFollow(id, who, say) {
+  const host = id.includes("::") ? id.split("::")[0] : "", sid = host ? id.split("::")[1] : id;
+  if (!isSessionId(sid || "")) return;
+  let x = liveOnes.get(id);
+  const until = Date.now() + 8000, old = x?.subs.get(who);
+  if (old) { old.until = until; old.say = say; return; }
+  if (x) { x.subs.set(who, { say, until }); if (x.cur && !x.cur.final) say({ id, mid: x.cur.mid, text: x.cur.text, final: false }); return; }
+  x = { subs: new Map([[who, { say, until }]]), cur: null };
+  liveOnes.set(id, x);
+  let rest = Buffer.alloc(0), first = true;
+  const got = (buf) => {
+    rest = Buffer.concat([rest, buf]);
+    const k = rest.lastIndexOf(10);
+    if (k < 0) return;
+    const lines = rest.subarray(0, k).toString("utf8").split("\n");
+    rest = rest.subarray(k + 1);
+    let news = false;
+    for (const l of lines) news = livePart(x, l) || news;
+    // (what was there before: only a message not done yet)
+    if (news && x.cur && !(first && x.cur.final)) for (const s of x.subs.values()) s.say({ id, mid: x.cur.mid, text: x.cur.text, final: x.cur.final });
+    first = false;
+  };
+  let end;
+  if (host) {
+    const f = `"$HOME/.cache/shelf/live/${sid}.jsonl"`;
+    // (its stdin closed, as when Shelf goes: the tail there ends too)
+    const p = spawn(SSH, [...SSH_OPTS, "-o", "BatchMode=yes", host, REMOTE_PATH + `tail -n 200 -F ${f} 2>/dev/null & p=$!; cat > /dev/null; kill $p 2>/dev/null`], { env: cleanEnv(), stdio: ["pipe", "pipe", "ignore"] });
+    p.stdin.on("error", () => {});
+    p.on("error", () => {});
+    p.stdout.on("data", got);
+    p.on("close", () => setTimeout(() => x.stop(), 15000).unref?.()); // (the host gone: tried again a little later)
+    end = () => { try { p.stdin.end(); } catch {} setTimeout(() => { try { p.kill(); } catch {} }, 2000).unref?.(); };
+  } else {
+    const f = path.join(HOME, ".cache", "shelf", "live", sid + ".jsonl");
+    let at = -1;
+    const look = () => {
+      let size;
+      try { size = fs.statSync(f).size; } catch { at = 0; first = false; return; } // (none yet: all of it is new)
+      if (at < 0) { at = Math.max(0, size - 200000); if (!size) first = false; }
+      else if (size < at) { at = 0; rest = Buffer.alloc(0); } // (begun again)
+      if (size === at) return;
+      try {
+        const fd = fs.openSync(f, "r"), buf = Buffer.alloc(size - at);
+        try { at += fs.readSync(fd, buf, 0, buf.length, at); } finally { fs.closeSync(fd); }
+        got(buf);
+      } catch {}
+    };
+    look();
+    const timer = setInterval(look, 125);
+    end = () => clearInterval(timer);
+  }
+  const gone = setInterval(() => { for (const [k, s] of x.subs) if (s.until < Date.now()) x.subs.delete(k); if (!x.subs.size) x.stop(); }, 2000);
+  x.stop = () => { clearInterval(gone); if (liveOnes.get(id) === x) liveOnes.delete(id); end(); };
+}
+// One part of a message (a line of that file) added to x.cur; whether it was one. A sub-agent's: not the chat's. One
+// missing before it: that message is left to the conversation file.
+function livePart(x, line) {
+  let e;
+  try { e = JSON.parse(line); } catch { return false; }
+  if (!e || e.hook_event_name !== "MessageDisplay" || e.agent_id || typeof e.message_id !== "string" || typeof e.delta !== "string") return false;
+  if (e.index === 0) x.cur = { mid: e.message_id, next: 0, text: "", final: false };
+  if (!x.cur || x.cur.mid !== e.message_id || x.cur.next !== e.index) { x.cur = null; return false; }
+  x.cur.next++;
+  x.cur.text += e.delta;
+  x.cur.final = !!e.final;
+  return true;
+}
+ipcMain.on("chat-follow", (e, id) => {
+  id = String(id || "");
+  if (id.includes("::") && !hostsOf(panelOf(e)).includes(id.split("::")[0])) return;
+  const w = e.sender;
+  liveFollow(id, "w" + w.id, (m) => { if (!w.isDestroyed()) w.send("chat-live", m); });
+});
 // A window's chat views (see readChat): their files, by window and session.
 const winChat = new Map();
 ipcMain.handle("chat-image", (e, id, uuid, i) => chatImage(String(id || ""), winChat.get(e.sender.id + "|" + id), uuid, i));
