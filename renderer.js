@@ -5782,6 +5782,10 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.499.0", items: [
+    "Chat, here and on the phone: a ring around the send button shows how full the session's context is, orange from 70% and red from 90%. Point at the button for the numbers (on the phone: the ⋯ menu). For sessions that Shelf started.",
+    "Chat, here and on the phone: a message you send stays where it is when half the page or more is free under it. It moves to the top only when there is less room.",
+  ] },
   { v: "1.498.0", items: [
     "Chat, here and on the phone: the ring beside Working… is as large as the text, and grows with the chat's font size.",
     "Phone: as the chat on the Mac, ↓ shows the ring while Claude works, and Working… goes as soon as the reply is complete.",
@@ -6402,6 +6406,12 @@ function cvMenuOther(name) {
   return b;
 }
 const cvTokens = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
+// "15% used (60k tokens)"; with its size, "4% used (43k of 1M)", only when the two agree: Claude Code can count the percent
+// of less than that size (seen: of about 400k, with 1M as the size).
+function cvCtxText(c) {
+  const pct = Math.round(c.pct), fits = c.size && Math.abs((c.used / c.size) * 100 - c.pct) <= 1.5;
+  return `${pct}% used` + (c.used ? fits ? ` (${cvTokens(c.used)} of ${cvTokens(c.size)})` : ` (${cvTokens(c.used)} tokens)` : "");
+}
 function cvMetaMenu(t, anchor) {
   document.querySelector(".cv-menu")?.remove();
   const id = cvKey(t), now = cvModel(t.cv.items, t.cv.def, t.cv.live), menu = el("div", "cv-menu");
@@ -6423,7 +6433,7 @@ function cvMetaMenu(t, anchor) {
   const sep = () => el("div", "cv-menu-sep");
   // How full its context is, as Claude's status line says (sessions Shelf started: see STATUS_SH in main.js).
   const ctx = t.cv.live?.ctx;
-  if (ctx) menu.append(el("div", "cv-menu-ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${cvTokens(ctx.used)} of ${cvTokens(ctx.size)})` : "")), sep());
+  if (ctx) menu.append(el("div", "cv-menu-ctx", "Context: " + cvCtxText(ctx)), sep());
   const vitem = ([k, name]) => {
     const on = cvView() === k, b = el("button", on ? "on" : "");
     b.append(el("span", "cv-menu-check", on ? "✓" : ""), name);
@@ -6522,7 +6532,12 @@ function cvDown(cv) {
 function cvPlace(cv) {
   const p = cv.fresh;
   cv.fresh = null;
-  if (p && cv.nodeOf.has(p)) cv.anchor = p;
+  const node = p && cv.nodeOf.get(p), top = cv.nodeOf.get(cv.anchor);
+  if (!node) return;
+  // Half the page or more free under it where it is: it stays there (cv.stays), and the page goes on only once the reply
+  // needs the room, until it is at the top (see cvFollow).
+  cv.stays = !!top && top !== node && cv.list.clientHeight - (node.offsetTop + node.offsetHeight - top.offsetTop) >= cv.list.clientHeight / 2;
+  if (!cv.stays) cv.anchor = p;
 }
 // A message just sent slides up to its place: a little when it was in view there, more when the page moved to it.
 function cvSlide(cv, was) {
@@ -6558,7 +6573,7 @@ function cvFollow(cv, node, end, toEnd) {
   if (!end) return;
   let to = max + 1;
   if (node && cv.topOf !== node) {
-    const me = cv.nodeOf.get(cv.items.findLast((it) => it.who === "me")), mine = me && me === cv.nodeOf.get(cv.anchor) && node.offsetTop - me.offsetTop < list.clientHeight * 0.4;
+    const me = cv.nodeOf.get(cv.items.findLast((it) => it.who === "me")), mine = me && (cv.stays || me === cv.nodeOf.get(cv.anchor)) && node.offsetTop - me.offsetTop < list.clientHeight * 0.4;
     const top = (mine ? me : node).offsetTop - list.offsetTop - (mine ? 24 : 8);
     if (top < max - 4) {
       const long = node.offsetHeight >= list.clientHeight - 40;
@@ -6574,6 +6589,19 @@ function cvFollow(cv, node, end, toEnd) {
   list.scrollTop = to;
 }
 function cvFree(cv) { cv.pinned = false; cv.topOf = cv.replyNode; }
+// How full the session's context is, as Claude's status line says (sessions Shelf started): a ring around the send button.
+function cvCtx(t) {
+  const go = t.cv.go, ctx = t.cv.live?.ctx;
+  const sig = ctx ? `${ctx.pct}|${ctx.used}|${ctx.size}` : "";
+  if (sig === go.dataset.sig) return;
+  go.dataset.sig = sig;
+  cvGoIcon(t); // (the numbers in its title)
+  const on = Number.isFinite(ctx?.pct), pct = on ? Math.max(0, Math.min(100, ctx.pct)) : 0;
+  go.classList.toggle("ctx", on);
+  go.classList.toggle("warm", on && pct >= 70 && pct < 90);
+  go.classList.toggle("full", on && pct >= 90);
+  go.style.setProperty("--ctx", on && pct ? Math.max(2, pct) : 0); // (a little of it always to be seen)
+}
 // The conversation: asked for every 1.5 s (on a host every 3 s) while it shows, from where it was read to.
 function cvPoll(id, t) {
   const cv = t.cv;
@@ -6588,7 +6616,7 @@ function cvPoll(id, t) {
     const kept = m.reset && cv.anchor?.who ? cv.anchor : null;
     if (m.reset) { cv.items = []; cv.start = m.start || 0; cv.unqueued.clear(); }
     if (m.def) cv.def = m.def;
-    if ("live" in m) cv.live = m.live;
+    if ("live" in m) { cv.live = m.live; cvCtx(t); }
     cv.from = m.from;
     const first = !cv.loaded;
     cv.loaded = true;
@@ -7560,6 +7588,8 @@ function cvGoIcon(t) {
   const cv = t.cv, stop = !cv.ta.value.trim() && !cv.files.length && cv.scr.working;
   cv.go.innerHTML = stop ? '<span class="cv-stop"></span>' : "↑";
   cv.go.title = stop ? "Stop (Esc)" : "Send (Enter)";
+  const c = cv.live?.ctx;
+  if (c) cv.go.title += "\nContext: " + cvCtxText(c);
   cv.ta.placeholder = cv.scr.ask ? "Or tell Claude what to do instead" : "Message Claude";
 }
 

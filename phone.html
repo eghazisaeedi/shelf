@@ -347,6 +347,13 @@
   .file-name { padding: 0 30px 0 10px; font-size: 13px; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .file-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 12px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 16px; line-height: 24px; }
   #go { background: #ececec; color: #151515; font-size: 19px; font-weight: 600; }
+  /* Around it: how full the session's context is (see goCtx). Orange from 70%, red from 90%. */
+  @property --ctx { syntax: "<number>"; inherits: true; initial-value: 0; }
+  #chatbar #go.ctx { position: relative; box-sizing: border-box; width: 46px; height: 46px; margin: -1px; padding: 4px; background-clip: content-box; }
+  #chatbar #go.ctx::before { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; transition: --ctx .6s ease;
+    background: conic-gradient(var(--ring, #9a9a9a) calc(var(--ctx) * 1%), rgba(255, 255, 255, .13) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+  #chatbar #go.ctx.warm { --ring: #d97757; }
+  #chatbar #go.ctx.full { --ring: #e5534b; }
   #go .stop { width: 12px; height: 12px; border-radius: 3px; background: #151515; }
 </style>
 </head>
@@ -1227,7 +1234,7 @@ function gotChat(m) {
   if (kept) chat.anchor = m.items.find((it) => it.who === kept.who && it.ts === kept.ts && it.t === kept.t); // (read anew: the same one)
   if (m.reset) { chat.items = []; chat.start = m.start || 0; chat.unqueued.clear(); }
   if (m.def) chat.def = m.def;
-  if ("live" in m) chat.live = m.live;
+  if ("live" in m) { chat.live = m.live; goCtx(); }
   chat.from = m.from;
   const first = !chat.loaded;
   chat.loaded = true;
@@ -1304,7 +1311,11 @@ const chatSpace = el("div", "space hidden");
 function place() {
   const p = chat.fresh;
   chat.fresh = null;
-  if (p && chat.nodeOf.has(p)) chat.anchor = p;
+  const node = p && chat.nodeOf.get(p), top = chat.nodeOf.get(chat.anchor), h = $("chat").clientHeight;
+  if (!node) return;
+  // (half the page or more free under it where it is: it stays there, see cvPlace)
+  chat.stays = !!top && top !== node && h - (node.offsetTop + node.offsetHeight - top.offsetTop) >= h / 2;
+  if (!chat.stays) chat.anchor = p;
 }
 function slide(was) {
   const p = chat.sent, node = p && chat.nodeOf.get(p);
@@ -1337,7 +1348,7 @@ function follow(node, end, toEnd) {
   let to = max + 1;
   if (node && chat.topOf !== node) {
     const y = (n) => n.offsetTop - (n.offsetParent === box ? 0 : box.offsetTop); // (not where it is while it slides)
-    const me = chat.nodeOf.get(chat.items.findLast((it) => it.who === "me")), mine = me && me === chat.nodeOf.get(chat.anchor) && node.offsetTop - me.offsetTop < box.clientHeight * 0.4;
+    const me = chat.nodeOf.get(chat.items.findLast((it) => it.who === "me")), mine = me && (chat.stays || me === chat.nodeOf.get(chat.anchor)) && node.offsetTop - me.offsetTop < box.clientHeight * 0.4;
     const top = y(mine ? me : node) - (mine ? 14 : 8);
     if (top < max - 4) {
       const long = node.offsetHeight >= box.clientHeight - 40;
@@ -2078,8 +2089,8 @@ $("meta").onclick = (e) => {
   const other = (name) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", "✓")); return r; }; // (not in the list: to see, not to choose)
   const mrow = (m) => { const r = el("div", "row"); r.append(el("span", "name", m), el("span", "check", curMode === m ? "✓" : "")); r.onclick = () => { menuClose($("msheet")); setMode(m); }; return r; };
   // How full its context is, as Claude's status line says (sessions Shelf started).
-  const ctx = chat.live?.ctx, tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
-  const ctxRow = ctx ? [el("div", "note ctx", `Context: ${Math.round(ctx.pct)}% used` + (ctx.size ? ` (${tok(ctx.used)} of ${tok(ctx.size)})` : ""))] : [];
+  const ctx = chat.live?.ctx;
+  const ctxRow = ctx ? [el("div", "note ctx", "Context: " + ctxText(ctx))] : [];
   const vrow = ([k, name]) => { const r = el("div", "row"); r.append(el("span", "name", name), el("span", "check", chatView() === k ? "✓" : "")); r.onclick = () => { menuClose($("msheet")); saved("view", k); renderChat(); move($("chat"), [{ opacity: 0 }, { opacity: 1 }]); }; return r; };
   $("msheet-box").replaceChildren(...ctxRow, el("div", "group", "Mode"), ...MODES.map(mrow), el("div", "group", "Model"), ...(now.model && !modelRows(chat.def?.models).some((r) => modelOn(r, now.model)) ? [other(now.model)] : []),
     ...modelRows(chat.def?.models).map((r) => row(r.label, modelOn(r, now.model), "/model " + r.id, now.guess.model)),
@@ -2423,7 +2434,24 @@ setInterval(() => {
 }, 500);
 
 // The box: ↑ sends what is in it; empty while Claude works, ■ stops it (Esc). While it asks, text goes instead.
+// "15% used (60k tokens)"; with its size, "4% used (43k of 1M)", only when the two agree: Claude Code can count the percent
+// of less than that size (seen: of about 400k, with 1M as the size).
+function ctxText(c) {
+  const tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
+  const pct = Math.round(c.pct), fits = c.size && Math.abs((c.used / c.size) * 100 - c.pct) <= 1.5;
+  return `${pct}% used` + (c.used ? fits ? ` (${tok(c.used)} of ${tok(c.size)})` : ` (${tok(c.used)} tokens)` : "");
+}
+// How full the session's context is, as Claude's status line says (sessions Shelf started): a ring around the send button.
+function goCtx() {
+  const go = $("go"), ctx = chat.live?.ctx;
+  const on = Number.isFinite(ctx?.pct), pct = on ? Math.max(0, Math.min(100, ctx.pct)) : 0;
+  go.classList.toggle("ctx", on);
+  go.classList.toggle("warm", on && pct >= 70 && pct < 90);
+  go.classList.toggle("full", on && pct >= 90);
+  go.style.setProperty("--ctx", on && pct ? Math.max(2, pct) : 0); // (a little of it always to be seen)
+}
 function goIcon() {
+  goCtx(); // (another session: its own)
   const stop = !$("say").value.trim() && !files.length && scr.working;
   $("go").innerHTML = stop ? '<span class="stop"></span>' : "↑";
   $("go").setAttribute("aria-label", stop ? "Stop" : "Send");

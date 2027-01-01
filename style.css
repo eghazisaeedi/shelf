@@ -760,7 +760,14 @@ body.resizing .xterm { pointer-events: none; }
 .cv-box:focus-within { border-color: #3f3f3f; }
 .cv-bar textarea { flex: 1; min-width: 0; height: round(calc(1.4em + 12px), 1px); max-height: 200px; box-sizing: border-box; padding: 6px; font: 14px/1.4 var(--font);
   color: var(--fg); background: none; border: 0; resize: none; outline: none; overflow-y: hidden; }
-.cv-go { flex: none; width: 32px; height: 32px; border: 0; border-radius: 11px; background: #dcdcdc; color: #151515; font-size: 17px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.cv-go { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: #dcdcdc; color: #151515; font-size: 17px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+/* Around it: how full the session's context is (see cvCtx). Orange from 70%, red from 90%. */
+@property --ctx { syntax: "<number>"; inherits: true; initial-value: 0; }
+.cv-go.ctx { position: relative; box-sizing: border-box; width: 36px; height: 36px; margin: -2px; padding: 4px; background-clip: content-box; }
+.cv-go.ctx::before { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; transition: --ctx .6s ease;
+  background: conic-gradient(var(--ring, #9a9a9a) calc(var(--ctx) * 1%), rgba(255, 255, 255, .13) 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px)); }
+.cv-go.ctx.warm { --ring: #d97757; }
+.cv-go.ctx.full { --ring: #e5534b; }
 .cv-stop { width: 11px; height: 11px; border-radius: 3px; background: #151515; }
 .term.chat-on.cv-raw .cv { display: none; } /* (a question the chat cannot show: its terminal) */
 .term.chat-on.cv-raw .xterm { visibility: visible; }
