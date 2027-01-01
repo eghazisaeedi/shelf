@@ -521,8 +521,10 @@ function row(s, pinned, showFolder) {
   const st = statusOf(s.id);
   if (st) {
     const dot = statusDot(s.id, st);
-    // The list is drawn again every few seconds: start the pulse where it is on a shared clock, not over.
-    if (st === "working") dot.style.animationDelay = `-${(performance.now() % 1200) / 1000}s`;
+    // The list is drawn again every few seconds: start the ring where it is on a shared clock, not over.
+    if (st === "working") dot.style.animationDelay = `-${(performance.now() % 1000) / 1000}s`;
+    // Its chat on screen shows the ring: not here too. (Its terminal on screen, or another session's: here.)
+    if (st === "working" && onScreen(s.id) && terms.get(s.id)?.alive && cvOn(s.id)) dot.classList.add("in-chat");
     r.append(dot);
   }
   const dots = el("span", "dots", "⋯");
@@ -5770,6 +5772,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.496.0", items: [
+    "A ring that turns shows that Claude works, in place of the green dot. While a session's chat is on the screen, the ring shows there and not in the sidebar too.",
+    "Chat, here and on the phone: a message that waits for Claude looks as any other, with Waiting, Edit and Send now in small text under it. On the Mac, ⌘⏎ in the empty box also sends it now.",
+    "Fixed: Edit on a waiting message, soon after you sent it, put it back in the box but also sent it.",
+  ] },
   { v: "1.495.0", items: [
     "Chat, here and on the phone: Working… and ■ show the moment you send, and go as soon as the reply is complete.",
     "Chat, here and on the phone: while Claude works, one line says its current step. The summary of its steps comes when it goes on. The line steps aside while the reply comes in.",
@@ -6021,6 +6028,7 @@ function cvSetView(id, view) {
   for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete cvPick[k];
   try { localStorage.setItem("chatViewPick", JSON.stringify(cvPick)); } catch {}
   cvShow();
+  renderList(); // (the ring of a session that works: in its chat, or in the list)
   if (id === activeId && !cvFocus(id)) terms.get(id)?.term.focus();
 }
 function cvSeg(idOf) {
@@ -6154,6 +6162,7 @@ function cvMake(id, t) {
   ta.addEventListener("keydown", (e) => {
     e.stopPropagation();
     if (e.key === " " && cvVoice(t, key(), e, true)) return;
+    if (e.key === "Enter" && e.metaKey && cv.queued && !ta.value.trim() && !cv.files.length) { e.preventDefault(); window.api.termWrite(key(), "\x18\x13"); return; } // (Send now)
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (/^\/(effort|model)$/i.test(ta.value.trim()) || !cvSlash(t, true)) submit(); } // (/effort, /model alone: the ⋯ menu at once, see submit)
     else if (e.key === "Escape" && cv.root.querySelector(".cv-slash")) { e.preventDefault(); cv.root.querySelector(".cv-slash").remove(); }
     else if (e.key === "Escape" && (!cv.btw.classList.contains("hidden") || !cv.panel.classList.contains("hidden"))) { e.preventDefault(); window.api.termWrite(key(), "\x1b"); } // (closes /btw's box or a panel: see cvBtw, cvPanel)
@@ -6274,8 +6283,11 @@ async function cvSend(id, t, text) {
   await window.api.chatSay(id, text, !!t.cv.scr.ask);
   // Its Enter can be missed (on a host the paste takes longer to land, and Claude took Enter as part of it): the
   // message then sits at Claude's prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
+  // (Not once you took it back to change it, see cvEditQueue: its text is at the prompt for a moment, and went anyway.)
+  const sent = Date.now();
   for (const wait of [900, 1500, 2500, 5000]) {
     await pause(wait);
+    if ((t.cv.editAt || 0) > sent) return;
     const s = cvScreenNow(t.term);
     if (s.working || s.ask) return; // (it went: Claude works on it, or asks something)
     if (cvInPrompt(s.input, text)) window.api.termWrite(id, "\r");
@@ -6436,6 +6448,7 @@ const cvOnly = (id, text) => (/^\/(model|effort)\s+\S/i.test(String(text || "").
 async function cvEditQueue(t, texts) {
   const id = cvKey(t);
   if (!id || !texts.length) return;
+  t.cv.editAt = Date.now();
   for (const q of texts) t.cv.unqueued.set(q, Date.now()); // (no longer shown as queued; the transcript says so a little later)
   cvRender(t);
   window.api.termWrite(id, "\x1b[A");
@@ -6901,15 +6914,8 @@ function cvRender(t, toEnd) {
   }
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
   const waiting = queue.filter((q) => !(Date.now() - (cv.unqueued.get(q) || 0) < 15000));
-  for (const q of waiting) {
-    const d = el("div", "cv-msg me queued", q), acts = el("div", "cv-q-acts");
-    const btn = (label, title, run) => { const b = el("button", "", label); b.type = "button"; b.title = title; b.onclick = run; return b; };
-    acts.append(btn("Send now", "Send it to Claude now, without waiting (as Ctrl-X Ctrl-S in the terminal)", () => window.api.termWrite(cvKey(t), "\x18\x13")),
-      btn("Edit", "Take the queued messages back into the box (as ↑ in the terminal)", () => cvEditQueue(t, waiting)));
-    d.prepend(el("div", "cv-tag", "Queued"));
-    d.append(acts);
-    nodes.push(d);
-  }
+  for (const q of waiting) nodes.push(el("div", "cv-msg me queued", q));
+  cv.queued = waiting.length; // (⌘⏎ in the empty box: Send now, see cvMake)
   cv.pending = cv.pending.filter((p) => Date.now() - p.at < 600000);
   for (const p of cv.pending) {
     // (sent while Claude worked: grey, as a queued one, until its conversation shows it queued)
@@ -6930,6 +6936,18 @@ function cvRender(t, toEnd) {
     } else if (cv.scr.compacting) d.append(el("div", "cv-wait", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
     cv.nodeOf.set(p, d);
+  }
+  // Under the last of those: "Waiting", and what to do with them once Claude has them queued.
+  if (waiting.length || (!cv.scr.compacting && cv.pending.some((p) => p.q && !p.lost))) {
+    const row = el("div", "cv-queue");
+    const btn = (label, title, run) => { const b = el("button", "", label); b.type = "button"; b.title = title; b.onclick = run; return b; };
+    row.append(el("span", "", "Waiting"));
+    if (waiting.length) {
+      const now = btn("Send now", "Send it to Claude now, without waiting (as Ctrl-X Ctrl-S in the terminal)", () => window.api.termWrite(cvKey(t), "\x18\x13"));
+      now.append(el("kbd", "", "⌘"), el("kbd", "", "⏎"));
+      row.append("·", btn("Edit", "Take the queued messages back into the box (as ↑ in the terminal)", () => cvEditQueue(t, waiting)), "·", now);
+    }
+    nodes.push(row);
   }
   if (!nodes.length) nodes.push(el("div", "cv-empty", cv.loaded ? "No messages yet." : "Loading…"));
   if (cv.olderBusy) nodes.unshift(el("div", "cv-empty", "Loading earlier messages…"));

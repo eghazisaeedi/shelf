@@ -79,14 +79,15 @@
   .keep { color: #808080; font-size: 15px; }
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; }
   .dot.idle { border: 1.5px solid #808080; }
-  .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
+  .dot.working { width: 13px; height: 13px; margin: 0 -2px; background: conic-gradient(transparent 8%, #d0d0d0 85%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); animation: spin 1s linear infinite; } /* a ring that turns */
   .dot.done { background: #4f8ff7; }
   .dot.interrupted { background: var(--rose-hi); }
   .dot.background { background: #a8a8ae; } /* solid grey: busy in the background (jobs, agents), not waiting on you */
   .dot.done.bg { position: relative; } /* blue, with a small grey badge: done, and work goes on in the background */
   .dot.done.bg::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 5px; height: 5px; border-radius: 50%; background: #a8a8ae; box-shadow: 0 0 0 1.5px #151515; }
   .dot.input { background: #e3a03a; }
-  @keyframes pulse { 50% { opacity: 0.45; } }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
   /* The bottom: the workspace, the machine and the settings, as round buttons like the header's. */
   #machine { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px max(12px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ }
   #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; margin-left: auto; color: #9a9a9a; }
@@ -189,10 +190,10 @@
   #chat > :first-child { margin-top: auto; } /* (few messages: at the bottom, above the box) */
   .msg { white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
   .msg.me { align-self: flex-end; max-width: 82%; padding: 9px 14px; background: #242424; color: #cccccc; border-radius: 18px; }
-  .msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
   .msg.me.lost { opacity: .85; }
-  .q-acts { display: flex; gap: 8px; margin-top: 8px; }
-  .q-acts button { height: 32px; padding: 0 14px; font-size: 14px; color: var(--sand-hi); background: transparent; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, transparent); border-radius: 16px; }
+  /* Under your messages that wait for Claude (the bubble itself looks as any other). */
+  .queue-row { align-self: flex-end; margin-top: -6px; padding-right: 4px; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--dim); }
+  .queue-row button { min-height: 36px; padding: 0 2px; font: inherit; color: #aaaaaa; background: none; border: 0; }
   .thumbs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 2px 0 6px; }
   .thumbs:last-child { margin-bottom: 2px; }
   .thumb { padding: 0; border: none; background: none; border-radius: 8px; overflow: hidden; line-height: 0; }
@@ -295,7 +296,8 @@
   #working:is(.idle, .quiet) .dot { animation: none; } /* (quiet: Claude's text comes in, which says it) */
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
   #working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #working .dot { flex: none; width: 7px; height: 7px; }
+  #working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; }
+  #working .dot.working { width: 12px; height: 12px; margin: 0; }
   /* (a long step is cut short, not the count after it; › right after them) */
   #working-count { flex: none; margin-left: -8px; white-space: pre; }
   #working-more { flex: none; margin-left: -2px; font-size: 16px; line-height: 1; }
@@ -1832,15 +1834,7 @@ function renderChat(toEnd) {
   }
   // (Taken back in the last 15 s only: the transcript says so by then. Later, a message with the same text queued again shows.)
   const waiting = queue.filter((q) => !(Date.now() - (chat.unqueued.get(q) || 0) < 15000));
-  for (const q of waiting) {
-    const d = el("div", "msg me queued", q), acts = el("div", "q-acts");
-    const btn = (label, run) => { const b = el("button", "", label); b.type = "button"; b.onclick = run; return b; };
-    // Send now (as Ctrl-X Ctrl-S in the terminal); Edit: back into the box (as ↑ there).
-    acts.append(btn("Send now", () => send({ t: "in", d: "\x18\x13" })), btn("Edit", () => editQueue(waiting)));
-    d.prepend(el("div", "tag", "Queued"));
-    d.append(acts);
-    nodes.push(d);
-  }
+  for (const q of waiting) nodes.push(el("div", "msg me queued", q));
   chat.pending = chat.pending.filter((p) => Date.now() - p.at < 600000);
   for (const p of chat.pending) {
     // (sent while Claude worked: grey, as a queued one, until its conversation shows it queued)
@@ -1858,6 +1852,14 @@ function renderChat(toEnd) {
     } else if (scr.compacting) d.append(el("div", "wait-note", "Queued · sends after compacting")); // (Claude queues it; its conversation says so only without the text)
     nodes.push(d);
     chat.nodeOf.set(p, d);
+  }
+  // Under the last of those: "Waiting", and what to do with them once Claude has them queued: Send now (as Ctrl-X Ctrl-S
+  // in the terminal); Edit: back into the box (as ↑ there).
+  if (waiting.length || (!scr.compacting && chat.pending.some((p) => p.q && !p.lost))) {
+    const row = el("div", "queue-row"), btn = (label, run) => { const b = el("button", "", label); b.type = "button"; b.onclick = run; return b; };
+    row.append(el("span", "", "Waiting"));
+    if (waiting.length) row.append("·", btn("Edit", () => editQueue(waiting)), "·", btn("Send now", () => send({ t: "in", d: "\x18\x13" })));
+    nodes.push(row);
   }
   if (!nodes.length) nodes.push(el("div", "empty", chat.loaded ? "No messages yet." : "Loading…"));
   if (chat.olderBusy) nodes.unshift(el("div", "empty", "Loading earlier messages…"));
@@ -2089,6 +2091,7 @@ $("msheet").onclick = (e) => { if (e.target === $("msheet")) menuClose($("msheet
 // its prompt, a line each), cleared there at once (Ctrl-U a line, Backspace to the one before); they go into the box.
 async function editQueue(texts) {
   if (!texts.length) return;
+  chat.editAt = Date.now();
   for (const q of texts) chat.unqueued.set(q, Date.now());
   renderChat();
   send({ t: "in", d: "\x1b[A" });
@@ -2514,8 +2517,11 @@ async function sayRobust(text, p, tries = 0) {
   }
   // (the paste, then Enter 0.6 s later, over the network.) Its Enter can be missed: the message then sits at Claude's
   // prompt, unsent. Looked at for 10 s; still there with Claude free: Enter again.
+  // (Not once you took it back to change it, see editQueue: its text is at the prompt for a moment, and went anyway.)
+  const sent = Date.now();
   for (const wait of [1600, 1500, 2500, 5000]) {
     await pause(wait);
+    if ((chat.editAt || 0) > sent) return;
     const s = term ? screenNow() : null;
     if (!s || s.working || s.ask || cur !== was) return;
     if (inPrompt(promptText(lines()), text)) send({ t: "in", d: "\r" });

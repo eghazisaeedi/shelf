@@ -30,6 +30,7 @@
   --sand-hi: #c4b896;
   --rose-hi: #b07a78;
   --slate-hi: #7f8fa0;
+  --spin: #d0d0d0; /* the ring that turns while Claude works */
   --bg-work: #74b49b; /* "working": a soft green, apart from the grey (background), sand and blue dots */
   --done: #6f9fd8; /* "finished": a clear blue, so it does not read as grey next to the grey "working" dot */
   --link-win: #a78bfa; /* a connection through a window: one side answers in its own, the other reads it */
@@ -140,7 +141,12 @@ header.renaming { -webkit-app-region: no-drag; }
 .row .awake { color: var(--peach); flex: none; display: flex; }
 .row .kept { color: var(--dim); flex: none; display: flex; }
 :is(.row, .ck-tip, .sfind-row) .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-:is(.row, .ck-tip, .sfind-row) .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
+/* Claude works: a ring that turns (here, in the chat's Working line and in its ↓). */
+:is(.row, .ck-tip, .sfind-row, .cv-working) .dot.working, .cv.busy .cv-down:not(:hover)::after { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(transparent 8%, var(--spin) 85%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); animation: spin 1s linear infinite; }
+:is(.row, .ck-tip, .sfind-row) .dot.working { margin-left: -2px; margin-right: -2px; }
+.row .dot.in-chat { visibility: hidden; animation: none; } /* (its chat is on screen, and shows it) */
+@keyframes spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .dot.working, .cv.busy .cv-down:not(:hover)::after { animation: none !important; } }
 :is(.row, .ck-tip, .sfind-row) .dot.background { background: var(--logo-1); } /* solid grey: busy in the background, not waiting on you */
 :is(.row, .ck-tip, .sfind-row) .dot.input { background: var(--sand-hi); box-shadow: 0 0 0 3px rgba(196, 184, 150, .25); }
 :is(.row, .ck-tip, .sfind-row) .dot.done { background: var(--done); }
@@ -663,8 +669,6 @@ body.resizing .xterm { pointer-events: none; }
 .cv-col { max-width: 1100px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
 .cv-msg { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .cv-msg.me { align-self: flex-end; max-width: 80%; padding: 10px 15px; background: #242424; color: #cccccc; border-radius: 13px; }
-.cv-msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
-.cv-tag { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--sand-hi); margin-bottom: 2px; }
 .cv-msg b { color: #dddddd; }
 .cv-msg a { color: #9a9a9a; text-decoration: underline; text-decoration-color: #5a5a5a; text-underline-offset: 2px; cursor: pointer; }
 .cv-msg a:hover { color: var(--fg); }
@@ -726,8 +730,8 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working-time:empty { display: none; }
 .cv-space { flex: none; }
 .cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cv-working .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-.cv-working .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
+.cv-working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
+.cv-working .dot.working { margin: 0; }
 .cv-working:is(.idle, .quiet) .dot { animation: none !important; } /* (not seen: nothing to draw) */
 .cv-working .dot.background { background: var(--logo-1); }
 .cv-working .dot.interrupted { background: var(--rose-hi); }
@@ -762,9 +766,11 @@ body.resizing .xterm { pointer-events: none; }
 .cv-file img { height: 100%; max-width: 120px; object-fit: cover; display: block; }
 .cv-file-name { padding: 0 26px 0 10px; font-size: 12px; color: var(--fg); max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-file-x { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgba(0, 0, 0, .6); color: #ffffff; font-size: 13px; line-height: 18px; cursor: pointer; }
-.cv-q-acts { display: flex; gap: 6px; margin-top: 6px; }
-.cv-q-acts button { height: 24px; padding: 0 10px; font: 12px var(--font); color: var(--sand-hi); background: transparent; border: 1px solid color-mix(in srgb, var(--sand-hi) 40%, transparent); border-radius: 12px; cursor: pointer; }
-.cv-q-acts button:hover { background: color-mix(in srgb, var(--sand-hi) 15%, transparent); }
+/* Under your messages that wait for Claude: "Waiting", Edit and Send now (the bubble itself looks as any other). */
+.cv-queue { align-self: flex-end; margin-top: -22px; padding-right: 4px; display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); }
+.cv-queue button { padding: 0; font: inherit; color: #aaaaaa; background: none; border: 0; cursor: pointer; }
+.cv-queue button:hover { color: var(--fg); }
+.cv-queue kbd { margin-left: 4px; padding: 0 4px; font: 10.5px var(--font); color: var(--dim); border: 1px solid #333333; border-radius: 4px; }
 .cv-btw { border-color: color-mix(in srgb, var(--slate-hi) 40%, #2e2e2e); }
 .cv-btw .cv-q { color: var(--slate-hi); font-weight: 500; }
 .cv-btw-a { white-space: normal; line-height: 1.55; user-select: text; }
@@ -851,9 +857,9 @@ body.resizing .xterm { pointer-events: none; }
 .cv-down { position: absolute; left: calc(50% - 16px); z-index: 6; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 16px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .cv-down:hover { background: #303030; }
 .cv-down.hidden { display: none; }
-/* While Claude works, with the chat not at its end: the working dot in it, in place of the arrow (which shows under the pointer). */
+/* While Claude works, with the chat not at its end: the ring in it, in place of the arrow (which shows under the pointer). */
 .cv.busy .cv-down:not(:hover) { color: transparent; }
-.cv.busy .cv-down:not(:hover)::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
+.cv.busy .cv-down:not(:hover)::after { content: ""; position: absolute; left: calc(50% - 6px); top: calc(50% - 6px); }
 
 /* ---------- cleaner look (test) ---------- */
 /* More room: a narrower text column, more space between turns, taller sidebar rows. */
