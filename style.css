@@ -38,6 +38,11 @@
   --job: #d97757; /* a durable scheduled job: an orange close to Claude's logo */
   --sage-hi: #a3a68e;
   --lavender-hi: #958aa0;
+  /* Code in the chat: keywords, strings, numbers, calls, each its own hue. */
+  --t-key: #bd96dc;
+  --t-str: #98be82;
+  --t-num: #dfa568;
+  --t-call: #82b0e4;
   /* Greys of the logo (lightest to darkest). The accent is the lightest, so the app matches the icon. */
   --logo-1: #a8a8ae;
   --logo-2: #8a8a92;
@@ -657,7 +662,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-list::-webkit-scrollbar-thumb { background: #3a3a3a; border-radius: 4px; }
 .cv-col { max-width: 1100px; min-height: 100%; box-sizing: border-box; margin: 0 auto; padding: 16px 20px 10px; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
 .cv-msg { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.cv-msg.me { align-self: flex-end; max-width: 80%; padding: 8px 13px; background: #242424; color: #cccccc; border-radius: 14px; }
+.cv-msg.me { align-self: flex-end; max-width: 80%; padding: 10px 15px; background: #242424; color: #cccccc; border-radius: 13px; }
 .cv-msg.me.queued { background: transparent; border: 1px dashed color-mix(in srgb, var(--sand) 70%, transparent); color: #bdbdbd; }
 .cv-tag { font-size: 11px; font-weight: 600; letter-spacing: .03em; color: var(--sand-hi); margin-bottom: 2px; }
 .cv-msg b { color: #dddddd; }
@@ -681,13 +686,13 @@ body.resizing .xterm { pointer-events: none; }
 .cv-copy { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font-size: 12px; color: var(--dim); background: #1f1f1f; border: 1px solid #333; border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .12s; }
 .cv-code:hover .cv-copy { opacity: 1; }
 .cv-copy:hover { color: var(--fg); }
-.cv-msg pre { margin: 4px 0; padding: 8px 10px; background: #0f0f0f; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the chat's width: no sideways scrolling) */ font: 12px/1.45 "SF Mono", Menlo, monospace; }
-.cv-msg code { font: 12.5px var(--mono); color: var(--code); background: #242424; border-radius: 4px; padding: 1px 4px; }
+.cv-msg pre { margin: 4px 0; padding: 12px 15px; background: #1b1b1b; border: 1px solid #262626; border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; /* (long lines wrap to the chat's width: no sideways scrolling) */ font: 12px/1.7 "SF Mono", Menlo, monospace; }
+.cv-msg code { font: 12.5px var(--mono); color: #d6d6d6; background: #242424; border-radius: 4px; padding: 1px 4px; }
 /* A code block's language (at its top left) and colors (see cvCode in renderer.js). */
-.cv-lang { position: absolute; top: 7px; left: 10px; font-size: 11px; color: var(--dim); user-select: none; }
-.cv-msg pre[data-lang] { padding-top: 28px; }
-:is(.cv-msg, .work-io) pre .t-note { color: var(--dim); } :is(.cv-msg, .work-io) pre .t-str { color: var(--sage-hi); } :is(.cv-msg, .work-io) pre .t-num { color: var(--peach); }
-:is(.cv-msg, .work-io) pre .t-key { color: var(--lavender-hi); } :is(.cv-msg, .work-io) pre .t-call { color: var(--slate-hi); }
+.cv-lang { position: absolute; top: 10px; left: 16px; font-size: 11px; color: var(--dim); user-select: none; }
+.cv-msg pre[data-lang] { padding-top: 34px; }
+:is(.cv-msg, .work-io) pre .t-note { color: var(--dim); } :is(.cv-msg, .work-io) pre .t-str { color: var(--t-str); } :is(.cv-msg, .work-io) pre .t-num { color: var(--t-num); }
+:is(.cv-msg, .work-io) pre .t-key { color: var(--t-key); } :is(.cv-msg, .work-io) pre .t-call { color: var(--t-call); }
 :is(.cv-msg, .work-io) pre .t-add { color: var(--bg-work); } :is(.cv-msg, .work-io) pre .t-del { color: var(--rose-hi); }
 /* Under the last text of a turn: its copy button. */
 .cv-acts { display: none; margin: 6px 0 0 -5px; }
@@ -714,7 +719,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-col .work-note { padding: 0 12px 8px; }
 .cv-col .work-line.more:hover { color: var(--fg); }
 .cv-working { color: #8a8a8a; font-size: 13px; }
-.cv-working.idle .cv-working-line { visibility: hidden; pointer-events: none; }
+.cv-working:is(.idle, .quiet) .cv-working-line { visibility: hidden; pointer-events: none; } /* (quiet: Claude's text comes in, which says it) */
 .cv-working-line { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 22px; }
 .cv-working-count { flex: none; margin-left: -8px; white-space: pre; }
 .cv-working-time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -723,7 +728,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-working .dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 .cv-working .dot.working { background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
-.cv-working.idle .dot { animation: none !important; } /* (not seen: nothing to draw) */
+.cv-working:is(.idle, .quiet) .dot { animation: none !important; } /* (not seen: nothing to draw) */
 .cv-working .dot.background { background: var(--logo-1); }
 .cv-working .dot.interrupted { background: var(--rose-hi); }
 .cv-working .dot.voice { background: var(--slate-hi); }
@@ -783,10 +788,11 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg.sum { color: var(--dim); font-style: italic; } /* (a turn with no text: its thinking, as the terminal's "· summary") */
 .cv-msg:not(.me) p { margin: 0 0 .75em; }
 .cv-msg:not(.me) > :last-child, .cv-msg:not(.me) > :has(+ .cv-acts), .cv-msg:not(.me) li > :last-child { margin-bottom: 0; }
-.cv-msg:not(.me) :is(ul, ol) { margin: 0 0 .75em; padding-left: 1.4em; }
-.cv-msg:not(.me) li { margin: .2em 0; }
+.cv-msg:not(.me) :is(ul, ol) { margin: 0 0 .75em; padding-left: 2em; }
+.cv-msg:not(.me) li { margin: .27em 0; }
 .cv-msg:not(.me) li :is(ul, ol) { margin: .2em 0 0; }
-.cv-msg:not(.me) .h { margin: .9em 0 .35em; font-weight: 600; color: var(--fg); }
+.cv-msg:not(.me) .h { margin: 1.35em 0 .5em; font-weight: 600; color: var(--fg); }
+.cv-msg:not(.me) .h1 { font-size: 1.25em; line-height: 1.35; } .cv-msg:not(.me) .h2 { font-size: 1.1em; line-height: 1.4; }
 .cv-msg:not(.me) .h:first-child { margin-top: 0; }
 .cv-msg:not(.me) pre { margin: .2em 0 .75em; }
 .cv-msg:not(.me) table { width: 100%; border-collapse: collapse; margin: .2em 0 .75em; font-size: 13px; }
@@ -845,12 +851,15 @@ body.resizing .xterm { pointer-events: none; }
 .cv-down { position: absolute; left: calc(50% - 16px); z-index: 6; width: 32px; height: 32px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 16px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
 .cv-down:hover { background: #303030; }
 .cv-down.hidden { display: none; }
+/* While Claude works, with the chat not at its end: the working dot in it, in place of the arrow (which shows under the pointer). */
+.cv.busy .cv-down:not(:hover) { color: transparent; }
+.cv.busy .cv-down:not(:hover)::after { content: ""; position: absolute; left: calc(50% - 4px); top: calc(50% - 4px); width: 8px; height: 8px; border-radius: 50%; background: var(--bg-work); animation: pulse 1.2s ease-in-out infinite; }
 
 /* ---------- cleaner look (test) ---------- */
 /* More room: a narrower text column, more space between turns, taller sidebar rows. */
 .cv-col { padding: 24px 28px 12px; gap: 16px; }
 .cv-bar { padding: 8px 28px 16px; width: calc(100% - 16px); } /* (16px: the room of the chat's scroll bar, on both sides) */
-.cv-msg.me { margin-top: 18px; }
+.cv-msg.me { margin-top: 18px; margin-bottom: 14px; } /* (room before the reply too) */
 .cv-msg.me:first-child { margin-top: 0; }
 .cv-msg:not(.me) { line-height: 1.5; }
 .term .cv { font-size: var(--chat-font, 14px); } /* Settings > Sessions > Chat font size */

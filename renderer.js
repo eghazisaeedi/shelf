@@ -5770,6 +5770,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.495.0", items: [
+    "Chat, here and on the phone: Working… and ■ show the moment you send, and go as soon as the reply is complete.",
+    "Chat, here and on the phone: while Claude works, one line says its current step. The summary of its steps comes when it goes on. The line steps aside while the reply comes in.",
+    "Chat, here and on the phone: clearer code colors with more room between lines, and headings in different sizes. New lines of a code block fade in.",
+    "Chat: ↓ shows the working dot while Claude works.",
+  ] },
   { v: "1.494.0", items: [
     "Models show by their exact names, as Opus 5.6: in the chat's ⋯ menu (Mac and phone) and on the start screen (⌘L). Each is the newest of its family that Claude Code on that computer knows.",
     "For an older model, type its name in the chat, as /model claude-opus-5-5. The ⋯ menu then ticks that version.",
@@ -6117,11 +6123,14 @@ function cvMake(id, t) {
     const imgs = cv.files.filter((f) => f.url).map((f) => f.url), other = cv.files.length - imgs.length;
     if (!typed.startsWith("/")) cv.pending.push({ t: (other ? `[${other === 1 ? "1 file" : other + " files"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!cv.scr.working }); // (q: sent while Claude works: it waits in its queue)
     if (!typed.startsWith("/")) { cv.sent = cv.pending[cv.pending.length - 1]; if (!cv.scr.working) cv.fresh = cv.sent; } // (see cvPlace, cvSlide)
+    // "Working…" and ■ at once, not when Claude's screen says so (up to a second later): see cvScreen.
+    if (!typed.startsWith("/") && t.alive && !cv.scr.working && !cv.scr.ask) { cv.sentAt = Date.now(); cv.textAt = cv.finalAt = 0; }
     cv.files = [];
     cvFiles(t);
     ta.value = "";
     grow();
     cvSlash(t);
+    if (cv.sentAt) cvScreen(t);
     cvRender(t, true);
   };
   bar.onsubmit = (e) => { e.preventDefault(); submit(); };
@@ -6575,6 +6584,11 @@ setInterval(() => {
     if (lost.length) { for (const p of lost) p.lost = true; cvRender(t); }
   }
 }, 700);
+// Claude at work, or just sent to: its screen looked at more often, so that the chat starts and ends with it.
+setInterval(() => {
+  if (document.hidden) return;
+  for (const [id, t] of terms) if (t.cv && (t.cv.scr.working || t.cv.sentAt) && cvOn(id) && t.el.classList.contains("show")) { cvScreen(t); cvQuiet(t.cv); }
+}, 200);
 // Scrolled to the top (or too few to fill it): the earlier messages, 2 MB of its transcript at a time, kept in place.
 function cvOlder(id, t) {
   const cv = t.cv;
@@ -6675,7 +6689,7 @@ const cvNew = new WeakSet(); // Claude's texts that just came, not drawn yet: th
 // blocks: only these of it (what was added to it, see cvGrow), after what still comes in.
 function cvReveal(d, blocks) {
   if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const FADE = 220, RISE = 300, steps = [], spans = [], anims = [];
+  const FADE = 350, RISE = 300, steps = [], spans = [], anims = [];
   const per = Math.max(4, Math.ceil(d.textContent.split(/\s+/).length / 60)); // (words at a time)
   const part = (x) => { // a block: [what fades or rises at that step, ...] for each of its steps
     const first = [[x, "rise"], [x, "fade"]];
@@ -6717,7 +6731,7 @@ function cvReveal(d, blocks) {
     for (const s of spans) s.replaceWith(...s.childNodes);
     for (const x of at) x?.normalize();
   };
-  setTimeout(whole, wait + steps.length * gap + RISE + 50);
+  setTimeout(whole, wait + steps.length * gap + FADE + 50);
 }
 // Claude's text as it writes it (its lines as they are whole: see liveFollow in main.js), before the conversation has it:
 // cv.streams, [{ mid, it: as an item of the chat, node, final, at }]. Shown last; once the conversation has it, that is its
@@ -6728,10 +6742,13 @@ window.api.onChatLive?.((m) => {
   let s = (cv.streams ??= []).find((x) => x.mid === m.mid);
   if (!s) cv.streams.push(s = { mid: m.mid, it: { who: "claude", t: "", ts: Date.now() }, node: el("div", "cv-msg") });
   Object.assign(s, { final: m.final, at: Date.now() });
+  cv.textAt = Date.now();
+  if (m.final) cv.finalAt = Date.now();
+  cvQuiet(cv);
   s.it.t = m.text.trim();
   cvSaid.set(s.it, s.node);
   // (the conversation had it first)
-  if (cv.items.slice(-20).some((it) => it.who === "claude" && it.ts > s.it.ts - 60000 && it.t.startsWith(s.it.t) && cvSaid.get(it) !== s.node)) { cvLiveOff(cv, s); return s.node.isConnected && cvRender(t); }
+  if (cv.items.slice(-20).some((it) => it.who === "claude" && (it.ts > s.it.ts - 60000 || s.it.t.length > 60) && it.t.startsWith(s.it.t) && cvSaid.get(it) !== s.node)) { cvLiveOff(cv, s); return s.node.isConnected && cvRender(t); }
   const sel = getSelection();
   if (!s.node.isConnected || (!sel.isCollapsed && cv.list.contains(sel.anchorNode))) return cvRender(t);
   const end = cvAtEnd(cv) || cv.pinned;
@@ -6767,15 +6784,29 @@ function cvGrow(d, text) {
   next.innerHTML = cvMd(text);
   cvCopyButtons(next);
   const src = (x) => { if (!cvSrc.has(x)) cvSrc.set(x, x.outerHTML); return cvSrc.get(x); };
+  // A code block, a paragraph or a list item with more text at its end: what is there stays, the new text fades in after it.
+  const more = (o, n) => {
+    const a = o.matches(".cv-code") ? o.querySelector("pre") : o, b = n.matches(".cv-code") ? n.querySelector("pre") : n;
+    if (o.tagName !== n.tagName || !a || !b || a.tagName !== b.tagName || !/^(PRE|P|LI)$/.test(a.tagName) || a.dataset.lang !== b.dataset.lang) return false;
+    const was = src(a), now = src(b), end = `</${a.localName}>`, head = was.slice(0, -end.length);
+    if (!was.endsWith(end) || !now.startsWith(head)) return false; // (its start reads otherwise now, a string that closed, say: made anew)
+    const s = el("span");
+    s.innerHTML = now.slice(head.length, -end.length);
+    a.append(s);
+    cvSrc.set(a, now);
+    cvSrc.set(o, src(n));
+    cvFade(s, 350);
+    return true;
+  };
   const merge = (a, b) => {
     const old = [...a.children].filter((x) => !x.matches(".cv-acts")), now = [...b.children];
     now.forEach((n, i) => {
       const o = old[i];
-      for (const x of [n, ...n.querySelectorAll("li, tbody, tr")]) src(x);
+      for (const x of [n, ...n.querySelectorAll("li, tbody, tr, pre")]) src(x);
       if (!o) { a.append(n); fresh.push(n); }
       else if (src(o) === src(n)) return;
       else if (o.tagName === n.tagName && n.matches("ul, ol, table, tbody")) { cvSrc.set(o, src(n)); merge(o, n); }
-      else o.replaceWith(n);
+      else if (!more(o, n)) o.replaceWith(n);
     });
     for (const x of old.slice(now.length)) x.remove();
   };
@@ -6788,7 +6819,7 @@ function cvLabel(n, text) {
   n.textContent = text;
   cvFade(n);
 }
-const cvFade = (n) => { if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "ease-out" }); };
+const cvFade = (n, ms = 150) => { if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: "ease-out" }); };
 const cvView = () => { let v = ""; try { v = localStorage.getItem("chatDetail"); } catch {} return VIEWS_OF.some(([k]) => k === v) ? v : "normal"; };
 function cvAllAgain() { for (const t of terms.values()) if (t.cv) cvRender(t); }
 addEventListener("storage", (e) => { if (e.key === "chatDetail") cvAllAgain(); }); // (chosen in another window)
@@ -6837,8 +6868,10 @@ function cvRender(t, toEnd) {
     if (view === "replies" && said(it) && said(prev) && !(it.who === "thought" && prev.who === "claude")) shown[shown.length - 1] = it; else shown.push(it);
   }
   for (const s of cv.streams || []) { shown.push(s.it); cvGrow(s.node, s.it.t); } // (Claude's text as it writes it)
-  // (one step so far, and Claude at it: the Working line says it)
-  if (cv.scr.working && shown[shown.length - 1]?.who === "work" && shown[shown.length - 1].steps.length === 1) shown.pop();
+  // (Claude at its steps: the Working line says them, one after the other; their line comes when it goes on to something
+  // else. One opened, or every detail shown: it stays.)
+  const run = shown[shown.length - 1];
+  if (cv.scr.working && run?.who === "work" && view !== "verbose" && !cv.openWork?.has(run.steps[0].id || run.steps[0].ts + run.steps[0].t)) shown.pop();
   const lastShown = shown[shown.length - 1];
   const replyItem = (lastShown?.who === "claude" || lastShown?.who === "thought") && (cv.streams?.some((s) => s.it === lastShown) || cv.items.lastIndexOf(lastShown) > lastMe) ? lastShown : null;
   let replyNode = null;
@@ -7093,7 +7126,7 @@ function cvMd(text, linkAttrs = "") {
       const l = lines[i];
       if (!l.trim()) { i++; continue; }
       const h = /^(#{1,6})\s+(.+?)\s*$/.exec(l); // (\s*: a line that ends in "\r" too)
-      if (h) { out.push(`<div class="h">${inline(h[2])}</div>`); i++; continue; }
+      if (h) { out.push(`<div class="h h${h[1].length}">${inline(h[2])}</div>`); i++; continue; }
       if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push("<hr>"); i++; continue; }
       if (/^\s*>/.test(l)) { // a quote: its lines, the > taken off
         const q = [];
@@ -7166,8 +7199,11 @@ function cvFor(cv) {
 }
 // Its current step and the time ("Reading main.js 5s") while Claude works (green), "Working in the background…" (grey) while only background
 // work runs; clicked, the steps since your last message above it.
+// While Claude's text comes in, the Working line steps aside (its room kept); back when none came for a while.
+function cvQuiet(cv) { cv.working.classList.toggle("quiet", !!cv.scr.working && !cv.stopAt && !cv.stepsOpen && !cv.scr.voice && !cv.scr.off && Date.now() - (cv.textAt || 0) < 1800); }
 function cvWorking(t) {
   const cv = t.cv, s = cv.scr;
+  cvQuiet(cv);
   cv.wcount.textContent = "";
   cv.wtime.textContent = cvFor(cv);
   cv.root.classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
@@ -7194,7 +7230,8 @@ function cvWorking(t) {
   const bg = !stopped && !s.working && !s.ask && cv.bg;
   cv.working.classList.toggle("idle", !s.working && !bg && !stopped); // (its line kept, empty: the chat does not move as it comes and goes)
   cv.wdot.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
-  const steps = cv.items.slice(k).filter((it) => it.who === "step"), last = steps[steps.length - 1];
+  const steps = cv.items.slice(k).filter((it) => it.who === "step");
+  const last = !cv.streams?.length && cv.items.findLast((it) => it.who === "step" || it.who === "claude" || it.who === "me")?.who === "step" && steps[steps.length - 1]; // (it said something since: that step is over)
   const id = cvKey(t), more = id ? bgLabel(id) : ""; // (its sub-agents and shells running: see bgLabel)
   cvLabel(cv.wtext, stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
     : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…"));
@@ -7320,14 +7357,24 @@ function cvScreen(t) {
   if (!t.alive) Object.assign(s, { working: false, ask: null, compacting: false, off: t.host ? "Disconnected · reconnecting…" : "Not running" });
   // Working: Claude's footer or spinner says so, or Shelf's own status for it does (a custom status line can leave
   // "esc to interrupt" out of the footer).
-  if (t.alive && !s.working && !s.ask && statusOf(id) === "working") s.working = true;
+  // (not once its text is whole and its screen says it is done: that status is up to 2 s late)
+  const seen = s.working;
+  if (seen) cv.finalAt = 0;
+  // (and from idle only once that status has held a moment: it can blink on after a reply)
+  if (seen || statusOf(id) !== "working") cv.statusAt = 0; else cv.statusAt ||= Date.now();
+  if (t.alive && !s.working && !s.ask && cv.statusAt && !(Date.now() - cv.finalAt < 3000) && (cv.scr.working || Date.now() - cv.statusAt > 500)) s.working = true;
+  // Just sent from here: it works, though its screen does not say so yet (4 s at most).
+  if (seen || s.ask || cv.stopAt || Date.now() - cv.sentAt > 4000) cv.sentAt = 0;
+  if (t.alive && cv.sentAt) s.working = true;
+  // Its screen is done a little before its text's last lines come here: done with them (2 s at most).
+  if (t.alive && !s.working && !s.ask && !cv.stopAt && cv.scr.working && cv.streams?.some((x) => !x.final && Date.now() - x.at < 2000)) s.working = true;
   cv.bg = t.alive && !s.working && bgActive(id);
   const sig = JSON.stringify(s) + cv.bg;
   if (sig === cv.scr.sig) return;
-  const end = cvAtEnd(cv), was = !!cv.scr.compacting, wasVoice = !!cv.scr.voice;
+  const end = cvAtEnd(cv), wasWorking = !!cv.scr.working, was = !!cv.scr.compacting, wasVoice = !!cv.scr.voice;
   cv.scr = { ...s, sig };
   // Claude at work after you sent: it has your messages (its conversation shows them a moment later): not grey now.
-  if (s.working && cv.pending.some((p) => !p.ok)) { for (const p of cv.pending) p.ok = true; cvRender(t); }
+  if (s.working && !cv.sentAt && cv.pending.some((p) => !p.ok)) { for (const p of cv.pending) p.ok = true; cvRender(t); }
   // Voice: what Claude wrote of it goes into the box (an empty one), out of Claude's prompt, to read before it goes.
   if (wasVoice && !s.voice) cv.voiceEnd = Date.now();
   if (cv.voiceEnd && !s.voice && Date.now() - cv.voiceEnd > 15000) cv.voiceEnd = 0; // (no speech: nothing came)
@@ -7336,6 +7383,7 @@ function cvScreen(t) {
   // box with it, here too (for a few seconds after the stop).
   if (cv.stopTake && Date.now() - cv.stopTake > 6000) cv.stopTake = 0;
   if (cv.stopTake && !s.working && !s.voice && s.input && !cv.ta.value) { cv.stopTake = 0; cvTakeInput(t, id, s.input); }
+  if (wasWorking !== !!s.working && cv.items.some((it) => it.who === "step")) cvRender(t); // (its last steps: on the Working line, or in the chat)
   if (was !== !!s.compacting && cv.pending.length) cvRender(t); // (its messages' "Queued · sends after compacting")
   if (!s.ask) cv.mode = cvModeName(s.mode); // (a question box hides the footer: the mode before it is kept)
   // A question without numbered choices (one the chat cannot show): its terminal, until it is answered.
