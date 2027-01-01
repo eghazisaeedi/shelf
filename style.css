@@ -30,7 +30,6 @@
   --sand-hi: #c4b896;
   --rose-hi: #b07a78;
   --slate-hi: #7f8fa0;
-  --spin: #d0d0d0; /* the ring that turns while Claude works */
   --bg-work: #74b49b; /* "working": a soft green, apart from the grey (background), sand and blue dots */
   --done: #6f9fd8; /* "finished": a clear blue, so it does not read as grey next to the grey "working" dot */
   --link-win: #a78bfa; /* a connection through a window: one side answers in its own, the other reads it */
@@ -142,7 +141,7 @@ header.renaming { -webkit-app-region: no-drag; }
 .row .kept { color: var(--dim); flex: none; display: flex; }
 :is(.row, .ck-tip, .sfind-row) .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 /* Claude works: a ring that turns (here, in the chat's Working line and in its ↓). */
-:is(.row, .ck-tip, .sfind-row, .cv-working) .dot.working, .cv.busy .cv-down:not(:hover)::after { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: conic-gradient(transparent 8%, var(--spin) 85%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); animation: spin 1s linear infinite; }
+:is(.row, .ck-tip, .sfind-row, .cv-working) .dot.working, .cv.busy .cv-down:not(:hover)::after { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18' fill='none' stroke='%23d97757' stroke-width='2'%3E%3Ccircle r='7' stroke-opacity='.3'/%3E%3Cpath d='M0-7A7 7 0 1 1-7 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: spin 2s steps(60, end) infinite; }
 :is(.row, .ck-tip, .sfind-row) .dot.working { margin-left: -2px; margin-right: -2px; }
 .row .dot.in-chat { visibility: hidden; animation: none; } /* (its chat is on screen, and shows it) */
 @keyframes spin { to { transform: rotate(1turn); } }
@@ -316,7 +315,6 @@ body.see-through header, body.see-through .sidebar-top { background: color-mix(i
 #prompt::placeholder { color: #5f5f5f; }
 .tty-down { color: var(--rose-hi); }
 #prompt:disabled { opacity: .45; cursor: not-allowed; }
-#home.drop .tty { outline: 1px dashed var(--accent); outline-offset: 14px; border-radius: 4px; }
 code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 
 /* ---------- changes ---------- */
@@ -464,7 +462,15 @@ body.resizing .xterm { pointer-events: none; }
 #list .folder-head .folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list .row.in-folder, #list .show-more.in-folder { padding-left: 34px; }
 .row .where { flex: none; max-width: 90px; overflow: hidden; text-overflow: ellipsis; color: var(--faint); font-size: 12px; }
-.term.drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+/* A file dragged over a session or the new-session page: a soft rounded panel over it, what is behind it blurred. */
+:is(.term, #home).drop::before {
+  content: "Drop to add"; position: absolute; z-index: 20; inset: 10px; pointer-events: none; display: grid; place-items: center;
+  font: 500 15px var(--font); color: var(--fg); border-radius: 16px; border: 1px solid rgba(255, 255, 255, .12);
+  background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  animation: dropin .16s ease-out;
+}
+#home.drop { overflow: hidden; }
+@keyframes dropin { from { opacity: 0; } }
 .host-error { margin: 6px 10px 2px; padding: 6px 8px; border-radius: 6px; background: #2a2222; color: var(--rose-hi); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .folder-input { min-width: 300px; background: none; border: 0; border-bottom: 1px solid #3a3a3a; padding: 0; outline: none; font: inherit; color: var(--lavender-hi); cursor: text; }
 .conns { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 16px 8px; }
@@ -723,7 +729,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-col .work-note { padding: 0 12px 8px; }
 .cv-col .work-line.more:hover { color: var(--fg); }
 .cv-working { color: #8a8a8a; font-size: 13px; }
-.cv-working:is(.idle, .quiet) .cv-working-line { visibility: hidden; pointer-events: none; } /* (quiet: Claude's text comes in, which says it) */
+.cv-working.idle .cv-working-line { visibility: hidden; pointer-events: none; }
 .cv-working-line { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 22px; }
 .cv-working-count { flex: none; margin-left: -8px; white-space: pre; }
 .cv-working-time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
@@ -732,7 +738,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
 .cv-working .dot.working { margin: 0; }
-.cv-working:is(.idle, .quiet) .dot { animation: none !important; } /* (not seen: nothing to draw) */
+.cv-working.idle .dot { animation: none !important; } /* (not seen: nothing to draw) */
 .cv-working .dot.background { background: var(--logo-1); }
 .cv-working .dot.interrupted { background: var(--rose-hi); }
 .cv-working .dot.voice { background: var(--slate-hi); }
@@ -835,7 +841,8 @@ body.resizing .xterm { pointer-events: none; }
 .cv-msg pre { font-size: calc(var(--chat-font, 14px) - 1px); }
 .cv-msg:not(.me) table { font-size: calc(var(--chat-font, 14px) - 1px); }
 .cv-ev { font-size: calc(var(--chat-font, 14px) - .5px); }
-.cv-working, .cv-goal { font-size: calc(var(--chat-font, 14px) - 1px); }
+.cv-goal { font-size: calc(var(--chat-font, 14px) - 1px); }
+.cv-working, .cv-col .work > .work-line { font-size: var(--chat-font, 14px); } /* (as the text of the replies) */
 .cv-steps { font-size: calc(var(--chat-font, 14px) - 1.5px); }
 .cv-menu button:disabled { cursor: default; }
 .cv-menu button:disabled:hover { background: none; }

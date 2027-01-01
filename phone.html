@@ -79,7 +79,7 @@
   .keep { color: #808080; font-size: 15px; }
   .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; }
   .dot.idle { border: 1.5px solid #808080; }
-  .dot.working { width: 13px; height: 13px; margin: 0 -2px; background: conic-gradient(transparent 8%, #d0d0d0 85%); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); animation: spin 1s linear infinite; } /* a ring that turns */
+  .dot.working { width: 13px; height: 13px; margin: 0 -2px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18' fill='none' stroke='%23d97757' stroke-width='2'%3E%3Ccircle r='7' stroke-opacity='.3'/%3E%3Cpath d='M0-7A7 7 0 1 1-7 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: spin 2s steps(60, end) infinite; } /* a ring that turns */
   .dot.done { background: #4f8ff7; }
   .dot.interrupted { background: var(--rose-hi); }
   .dot.background { background: #a8a8ae; } /* solid grey: busy in the background (jobs, agents), not waiting on you */
@@ -291,9 +291,10 @@
   #working-time { flex: none; color: #6e6e6e; font-variant-numeric: tabular-nums; }
   #working-time:empty { display: none; }
   /* Working, and Claude's current step; touched: the steps of this turn above it. */
-  #working { color: #8a8a8a; font-size: 14px; }
-  #working:is(.idle, .quiet) #working-line { visibility: hidden; pointer-events: none; }
-  #working:is(.idle, .quiet) .dot { animation: none; } /* (quiet: Claude's text comes in, which says it) */
+  #working { color: #8a8a8a; }
+  .work > .work-line { font-size: calc(1em / .88); } /* (as the text of the replies) */
+  #working.idle #working-line { visibility: hidden; pointer-events: none; }
+  #working.idle .dot { animation: none; }
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
   #working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; }
@@ -1615,7 +1616,6 @@ function gotLive(m) {
   if (!s) chat.streams.push(s = { mid: m.mid, it: { who: "claude", t: "", ts: Date.now() }, node: el("div", "msg") });
   Object.assign(s, { final: m.final, at: Date.now() });
   chat.textAt = Date.now();
-  quiet();
   s.it.t = m.text.trim();
   saidNodes.set(s.it, s.node);
   if (chat.items.slice(-20).some((it) => it.who === "claude" && (it.ts > s.it.ts - 60000 || s.it.t.length > 60) && it.t.startsWith(s.it.t) && saidNodes.get(it) !== s.node)) { liveOff(s); return s.node.isConnected && renderChat(); }
@@ -1923,12 +1923,8 @@ setInterval(() => { if (chatMode && !document.hidden) { const w = workFor(), n =
 // Its current step and the time ("Reading main.js 5s") while Claude works (green), "Working in the background…" (grey) while only background
 // work runs. Touch it: the steps of this turn (since your last message) show above it, until its reply.
 let stepsOpen = false;
-// While Claude's text comes in, the Working line steps aside (its room kept); back when none came for a while.
-const quiet = () => $("working").classList.toggle("quiet", !!scr.working && !chat.stopAt && !stepsOpen && !chat.agents?.length && Date.now() - (chat.textAt || 0) < 1800);
-setInterval(() => { if (chatMode && $("working").classList.contains("quiet")) quiet(); }, 300);
 function showWorking() {
   const s = scr;
-  quiet();
   let k = chat.items.length;
   while (k > 0 && chat.items[k - 1].who !== "me") k--;
   // Interrupted: stopped from here (■: at once, while the screen still says it works), or the conversation says so
@@ -2340,9 +2336,13 @@ function screenNow() {
 function readScreen() {
   if (!term || !chatMode || $("session").classList.contains("hidden")) return;
   const s = screenNow();
-  // Just sent from here: Claude works, though its screen does not say so yet (4 s at most). (As cvScreen in renderer.js.)
-  if (s.working || s.ask || chat.stopAt || Date.now() - chat.sentAt > 4000) chat.sentAt = 0;
+  // Just sent from here: Claude works, though its screen does not say so yet (8 s at most). (As cvScreen in renderer.js.)
+  const seen = s.working;
+  if (seen || s.ask || chat.stopAt || Date.now() - chat.sentAt > 8000) chat.sentAt = 0;
   if (chat.sentAt) s.working = true;
+  // (and not gone for a moment as it works: see cvScreen)
+  if (seen || chat.sentAt) chat.seenAt = Date.now();
+  if (!s.working && !s.ask && !chat.stopAt && scr.working && Date.now() - chat.seenAt < (chat.textAt ? 600 : 3000)) s.working = true;
   // Its screen is done a little before its text's last lines come here: done with them (2 s at most).
   if (!s.working && !s.ask && !chat.stopAt && scr.working && chat.streams?.some((x) => !x.final && Date.now() - x.at < 2000)) s.working = true;
   const sig = JSON.stringify(s) + chat.bg;

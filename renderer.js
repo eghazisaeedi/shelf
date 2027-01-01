@@ -82,6 +82,10 @@ function findParent(node, n = layout) {
 }
 const onScreen = (id) => id === activeId || split.includes(id);
 const ckHold = new Map(); // id -> its status while the Cockpit asks it (see ckRelease)
+// Sessions you sent a message to -> when, until Claude is done with it: their dot shows what they do, also while the
+// Cockpit asks (held, it stayed blue while Claude worked on your message).
+const ckYours = new Map();
+function ckSaid(id) { ckYours.set(id, Date.now()); if (ckHold.delete(id) && !$("list").querySelector("input")) renderList(); }
 let showArchived = false;
 let activeOrder = []; // ids in the Active section, most recently activated first
 let newFolder = null;
@@ -522,7 +526,7 @@ function row(s, pinned, showFolder) {
   if (st) {
     const dot = statusDot(s.id, st);
     // The list is drawn again every few seconds: start the ring where it is on a shared clock, not over.
-    if (st === "working") dot.style.animationDelay = `-${(performance.now() % 1000) / 1000}s`;
+    if (st === "working") dot.style.animationDelay = `-${(performance.now() % 2000) / 1000}s`;
     // Its chat on screen shows the ring: not here too. (Its terminal on screen, or another session's: here.)
     if (st === "working" && onScreen(s.id) && terms.get(s.id)?.alive && cvOn(s.id)) dot.classList.add("in-chat");
     r.append(dot);
@@ -1395,6 +1399,7 @@ function makeTerm(id, cwd, hostName) {
   });
   const dictated = dictationFilter(term);
   term.onData((d) => {
+    if (d === "\r") ckSaid(id);
     d = dictated(d);
     if (!d) return;
     if (t.alive) window.api.termWrite(id, d);
@@ -1429,8 +1434,8 @@ function makeTerm(id, cwd, hostName) {
   term.onScroll(pinBottom);
   new ResizeObserver(() => { if (host.classList.contains("show") && !dragging()) fit.fit(); }).observe(host);
   // Dropped files: type their paths, like Terminal.app. Sent as a paste so Claude attaches images.
-  host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("shelf/row") || e.dataTransfer.types.includes("shelf/pane")) return; e.preventDefault(); host.classList.add("drop"); });
-  host.addEventListener("dragleave", () => host.classList.remove("drop"));
+  host.addEventListener("dragover", (e) => { if (e.dataTransfer.types.includes("shelf/row") || e.dataTransfer.types.includes("shelf/pane")) return; e.preventDefault(); if (e.dataTransfer.types.includes("Files")) host.classList.add("drop"); });
+  host.addEventListener("dragleave", (e) => { if (!host.contains(e.relatedTarget)) host.classList.remove("drop"); }); // (not from one part of it to another: it flickered)
   host.addEventListener("drop", async (e) => {
     e.preventDefault();
     host.classList.remove("drop");
@@ -1600,7 +1605,11 @@ const checkTimers = new Map();
 const STALE_TITLE_MS = 8000;
 
 function statusOf(id) {
-  return ckHold.get(id) ?? rawStatus(id);
+  const held = ckHold.get(id);
+  // (just sent, with the Cockpit's box still closing: not "needs your input")
+  if (held === undefined) { const st = rawStatus(id); return st === "input" && Date.now() - ckYours.get(id) < 4000 ? "working" : st; }
+  if (phoneViews.has(id) && rawStatus(id) === "working") return "working"; // (a message from the phone)
+  return held === "done" && lookedAt(id) ? "idle" : held; // (blue: finished, not seen yet. On screen it is seen)
 }
 function rawStatus(id) {
   const t = terms.get(id);
@@ -1857,6 +1866,7 @@ function checkStatus(id) {
   else if (fileStatus(rl?.status) === "background" || rl?.cron || rl?.tasks) now = "background";
   else if (before === "background" && !lookedAt(id)) now = "done"; // background work ended
   else now = "idle";
+  if (now !== "working" && now !== "input" && Date.now() - ckYours.get(id) > 5000) ckYours.delete(id); // (5 s: it starts a moment after you send)
   if (now === before) return;
   t.status = now;
   if (!onScreen(id) && (now === "input" || now === "done")) notify(id, now);
@@ -2751,7 +2761,7 @@ async function startNew() {
 // Files dropped on the home screen: add their paths to the prompt (Claude reads images from a path).
 // For a host, copy them there first, as in a terminal.
 const quotePath = (p) => p.replace(/([^\w@%+=:,./-])/g, "\\$1");
-$("home").addEventListener("dragover", (e) => { e.preventDefault(); if (!e.dataTransfer.types.includes("shelf/pane")) $("home").classList.add("drop"); });
+$("home").addEventListener("dragover", (e) => { e.preventDefault(); if (e.dataTransfer.types.includes("Files")) $("home").classList.add("drop"); });
 $("home").addEventListener("dragleave", (e) => { if (!$("home").contains(e.relatedTarget)) $("home").classList.remove("drop"); });
 $("home").addEventListener("drop", async (e) => {
   e.preventDefault();
@@ -4416,7 +4426,7 @@ async function ckTick() {
     const free = FREE.includes(st);
     if (e.phase === "waiting" && free && !ckOpenAnywhere(id)) {
       const r = await ckSend(id, s, e.q === "links" ? CK_LINKS_ASK : CK_ASK);
-      if (r === "sent") { ckHold.set(id, st); Object.assign(e, { phase: "asked", askedAt: Date.now(), seen: "", boxSeen: false, sentTries: (e.sentTries || 0) + 1 }); changed = true; }
+      if (r === "sent") { if (!ckYours.has(id)) ckHold.set(id, st === "done" && lookedAt(id) ? "idle" : st); Object.assign(e, { phase: "asked", askedAt: Date.now(), seen: "", boxSeen: false, sentTries: (e.sentTries || 0) + 1 }); changed = true; }
       else if (r === "error") { ckEnd(e, "outside"); changed = true; }
     }
     // Waiting, but a box of the Cockpit's own is open (one it did not see: its keys line wrapped, say), so the question
@@ -4503,7 +4513,7 @@ function ckFollow(saved) {
     if (ckMine(id)) continue;
     d.set(id, e);
     const busy = ["waiting", "asked", "closing", "open"].includes(e.phase);
-    if (busy && !ckHold.has(id)) ckHold.set(id, statusOf(id));
+    if (busy && !ckHold.has(id) && !ckYours.has(id)) ckHold.set(id, statusOf(id));
     else if (!busy && ckHold.has(id)) ckRelease(id);
   }
 }
@@ -5772,6 +5782,12 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.497.0", items: [
+    "The ring that shows Claude works is crisper, calmer and orange.",
+    "Chat, here and on the phone: Working… stays from when you send until Claude is done (it could go away and come back). It and the lines of Claude's steps are as large as the replies.",
+    "A file dragged over a session or the new-session page: a soft panel, Drop to add, in place of the dashed line.",
+    "Fixed: the blue dot could stay in the sidebar after you opened the session and wrote in it.",
+  ] },
   { v: "1.496.0", items: [
     "A ring that turns shows that Claude works, in place of the green dot. While a session's chat is on the screen, the ring shows there and not in the sidebar too.",
     "Chat, here and on the phone: a message that waits for Claude looks as any other, with Waiting, Edit and Send now in small text under it. On the Mac, ⌘⏎ in the empty box also sends it now.",
@@ -6123,6 +6139,7 @@ function cvMake(id, t) {
     const text = [...cv.files.map((f) => f.path.replace(/([^\w@%+=:,./-])/g, "\\$1")), typed].filter(Boolean).join(" ");
     if (!cv.files.length && /^\/(model|effort)\s+\S/i.test(typed)) { ta.value = ""; grow(); cvOnly(id2, typed).then(() => cvSend(id2, t, typed)); return; }
     if (!text) { if (cv.scr.working) cvStop(t, id2); return; }
+    ckSaid(id2);
     cvSend(id2, t, text);
     if (typed && cv.hist[cv.hist.length - 1] !== typed) cv.hist.push(typed);
     cv.histAt = -1;
@@ -6600,7 +6617,7 @@ setInterval(() => {
 // Claude at work, or just sent to: its screen looked at more often, so that the chat starts and ends with it.
 setInterval(() => {
   if (document.hidden) return;
-  for (const [id, t] of terms) if (t.cv && (t.cv.scr.working || t.cv.sentAt) && cvOn(id) && t.el.classList.contains("show")) { cvScreen(t); cvQuiet(t.cv); }
+  for (const [id, t] of terms) if (t.cv && (t.cv.scr.working || t.cv.sentAt) && cvOn(id) && t.el.classList.contains("show")) cvScreen(t);
 }, 200);
 // Scrolled to the top (or too few to fill it): the earlier messages, 2 MB of its transcript at a time, kept in place.
 function cvOlder(id, t) {
@@ -6757,7 +6774,6 @@ window.api.onChatLive?.((m) => {
   Object.assign(s, { final: m.final, at: Date.now() });
   cv.textAt = Date.now();
   if (m.final) cv.finalAt = Date.now();
-  cvQuiet(cv);
   s.it.t = m.text.trim();
   cvSaid.set(s.it, s.node);
   // (the conversation had it first)
@@ -7217,11 +7233,8 @@ function cvFor(cv) {
 }
 // Its current step and the time ("Reading main.js 5s") while Claude works (green), "Working in the background…" (grey) while only background
 // work runs; clicked, the steps since your last message above it.
-// While Claude's text comes in, the Working line steps aside (its room kept); back when none came for a while.
-function cvQuiet(cv) { cv.working.classList.toggle("quiet", !!cv.scr.working && !cv.stopAt && !cv.stepsOpen && !cv.scr.voice && !cv.scr.off && Date.now() - (cv.textAt || 0) < 1800); }
 function cvWorking(t) {
   const cv = t.cv, s = cv.scr;
-  cvQuiet(cv);
   cv.wcount.textContent = "";
   cv.wtime.textContent = cvFor(cv);
   cv.root.classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
@@ -7381,9 +7394,13 @@ function cvScreen(t) {
   // (and from idle only once that status has held a moment: it can blink on after a reply)
   if (seen || statusOf(id) !== "working") cv.statusAt = 0; else cv.statusAt ||= Date.now();
   if (t.alive && !s.working && !s.ask && cv.statusAt && !(Date.now() - cv.finalAt < 3000) && (cv.scr.working || Date.now() - cv.statusAt > 500)) s.working = true;
-  // Just sent from here: it works, though its screen does not say so yet (4 s at most).
-  if (seen || s.ask || cv.stopAt || Date.now() - cv.sentAt > 4000) cv.sentAt = 0;
+  // Just sent from here: it works, though its screen does not say so yet (8 s at most).
+  if (seen || s.ask || cv.stopAt || Date.now() - cv.sentAt > 8000) cv.sentAt = 0;
   if (t.alive && cv.sentAt) s.working = true;
+  // Its screen can stop saying so for a moment as it works, before Shelf's status for it says so too: the line went and
+  // came back. So it goes only after a while without (a short one once there is text since you sent).
+  if (seen || cv.sentAt) cv.seenAt = Date.now();
+  if (t.alive && !s.working && !s.ask && !cv.stopAt && cv.scr.working && Date.now() - cv.seenAt < (cv.textAt ? 600 : 3000)) s.working = true;
   // Its screen is done a little before its text's last lines come here: done with them (2 s at most).
   if (t.alive && !s.working && !s.ask && !cv.stopAt && cv.scr.working && cv.streams?.some((x) => !x.final && Date.now() - x.at < 2000)) s.working = true;
   cv.bg = t.alive && !s.working && bgActive(id);
