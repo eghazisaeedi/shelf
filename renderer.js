@@ -5782,6 +5782,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.500.0", items: [
+    "Context, in the ring around the send button and the ⋯ menu: of the limit at which Claude Code compacts the conversation (as 81% used, 325k of 400k), not of the model's full size. Right from the start in a session opened again too.",
+    "Chat, here and on the phone: with several messages waiting, it shows how many, with Edit all and Send all now.",
+    "Fixed: Edit, just after you sent one more message, could lose that one.",
+  ] },
   { v: "1.499.0", items: [
     "Chat, here and on the phone: a ring around the send button shows how full the session's context is, orange from 70% and red from 90%. Point at the button for the numbers (on the phone: the ⋯ menu). For sessions that Shelf started.",
     "Chat, here and on the phone: a message you send stays where it is when half the page or more is free under it. It moves to the top only when there is less room.",
@@ -6406,11 +6411,9 @@ function cvMenuOther(name) {
   return b;
 }
 const cvTokens = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
-// "15% used (60k tokens)"; with its size, "4% used (43k of 1M)", only when the two agree: Claude Code can count the percent
-// of less than that size (seen: of about 400k, with 1M as the size).
+// "15% used (60k of 400k)": of the limit Claude Code compacts it at, not the model's own size (see ctxNow in main.js).
 function cvCtxText(c) {
-  const pct = Math.round(c.pct), fits = c.size && Math.abs((c.used / c.size) * 100 - c.pct) <= 1.5;
-  return `${pct}% used` + (c.used ? fits ? ` (${cvTokens(c.used)} of ${cvTokens(c.size)})` : ` (${cvTokens(c.used)} tokens)` : "");
+  return `${Math.round(c.pct)}% used` + (c.used && c.size ? ` (${cvTokens(c.used)} of ${cvTokens(c.size)})` : "");
 }
 function cvMetaMenu(t, anchor) {
   document.querySelector(".cv-menu")?.remove();
@@ -6990,11 +6993,13 @@ function cvRender(t, toEnd) {
   if (waiting.length || (!cv.scr.compacting && cv.pending.some((p) => p.q && !p.lost))) {
     const row = el("div", "cv-queue");
     const btn = (label, title, run) => { const b = el("button", "", label); b.type = "button"; b.title = title; b.onclick = run; return b; };
-    row.append(el("span", "", "Waiting"));
-    if (waiting.length) {
-      const now = btn("Send now", "Send it to Claude now, without waiting (as Ctrl-X Ctrl-S in the terminal)", () => window.api.termWrite(cvKey(t), "\x18\x13"));
+    // (several: how many, and that the buttons are for all of them)
+    const coming = cv.pending.filter((p) => p.q && !p.lost).length, n = waiting.length + coming, many = waiting.length > 1;
+    row.append(el("span", "", n > 1 ? `${n} waiting` : "Waiting"));
+    if (waiting.length && !coming) { // (once Claude has them all queued: Edit took one just sent out of its queue too, and it was lost)
+      const now = btn(many ? "Send all now" : "Send now", (many ? "Send them" : "Send it") + " to Claude now, without waiting (as Ctrl-X Ctrl-S in the terminal)", () => window.api.termWrite(cvKey(t), "\x18\x13"));
       now.append(el("kbd", "", "⌘"), el("kbd", "", "⏎"));
-      row.append("·", btn("Edit", "Take the queued messages back into the box (as ↑ in the terminal)", () => cvEditQueue(t, waiting)), "·", now);
+      row.append("·", btn(many ? "Edit all" : "Edit", "Take the queued messages back into the box (as ↑ in the terminal)", () => cvEditQueue(t, waiting)), "·", now);
     }
     nodes.push(row);
   }

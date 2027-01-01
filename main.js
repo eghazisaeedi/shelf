@@ -4618,20 +4618,67 @@ async function chatLive(host, sid, holder) {
     if (host) {
       if (holder.live && holder.live.sid === sid && Date.now() - holder.live.at < 10000) return holder.live.v; // (the same session's: a holder can show another one now)
       const r = await ssh(host, `cat ~/.cache/shelf/status/${shq(sid)}.json 2>/dev/null`);
-      holder.live = { sid, at: Date.now(), v: liveOf(r.out) };
+      holder.live = { sid, at: Date.now(), v: liveOf(r.out, host, sid) };
       return holder.live.v;
     }
     const f = path.join(HOME, ".cache", "shelf", "status", sid + ".json"), t = fs.statSync(f).mtimeMs;
-    if (holder.live?.t !== t || holder.live.sid !== sid) holder.live = { sid, t, v: liveOf(fs.readFileSync(f, "utf8")) };
+    if (holder.live?.t !== t || holder.live.sid !== sid) holder.live = { sid, t, v: liveOf(fs.readFileSync(f, "utf8"), "", sid) };
     return holder.live.v;
   } catch { return null; }
 }
-function liveOf(text) {
+// What a session's context is full at: Claude Code compacts it well before the model's own size, and counts its percent
+// of that smaller limit (seen: 400k of 1M). It does not say the limit: worked out from the tokens and the percent (a whole
+// number, so a round limit that fits both), or the size, when that fits or the percent is too low to tell.
+function ctxLimit(used, pct, size) {
+  if (!used || !pct) return size;
+  const lo = (used / (pct + 0.6)) * 100, hi = pct > 0.6 ? (used / (pct - 0.6)) * 100 : Infinity;
+  if (size >= lo && size <= hi) return size;
+  const mid = (used / pct) * 100;
+  for (const step of [100000, 50000]) { const n = Math.round(mid / step) * step; if (n && n >= lo && n <= hi) return n; }
+  return Math.round(mid / 10000) * 10000;
+}
+// A session opened again counts of the model's size until Claude's first reply: the limit last seen for that model on
+// that machine is used then (host|model -> limit; on this Mac first from the sessions' saved status lines). Forgotten
+// once a session goes on counting of the full size from one reply to the next.
+const ctxLimits = new Map(), ctxFull = new Map(); // (ctxFull: session -> its tokens when last seen so)
+let ctxSeeded = false;
+function ctxSeed() {
+  ctxSeeded = true;
+  const dir = path.join(HOME, ".cache", "shelf", "status"), at = new Map();
+  try {
+    for (const n of fs.readdirSync(dir)) {
+      if (!n.endsWith(".json")) continue;
+      try {
+        const f = path.join(dir, n), t = fs.statSync(f).mtimeMs, c = ctxOf(JSON.parse(fs.readFileSync(f, "utf8")));
+        if (c && c.limit < c.size && t > (at.get(c.key) || 0)) { at.set(c.key, t); ctxLimits.set("|" + c.key, c.limit); }
+      } catch {}
+    }
+  } catch {}
+}
+function ctxOf(d) {
+  const w = d?.context_window, u = w?.current_usage || {}, num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+  if (!w || w.used_percentage == null || !Number.isFinite(Number(w.used_percentage))) return null;
+  const pct = num(w.used_percentage), used = num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens), size = num(w.context_window_size);
+  return { pct, used, size, limit: size ? ctxLimit(used, pct, size) : 0, key: `${d.model?.id}|${size}` };
+}
+// How full a session's context is: { pct, used, size } (size: the limit).
+function ctxNow(d, host, sid) {
+  const c = ctxOf(d);
+  if (!c || !c.size) return c && { pct: c.pct, used: c.used, size: 0 };
+  if (!ctxSeeded) ctxSeed();
+  const key = host + "|" + c.key;
+  if (c.limit < c.size) { ctxLimits.set(key, c.limit); ctxFull.delete(sid); }
+  else if (c.pct >= 5) {
+    const was = ctxFull.get(sid);
+    if (was && c.used > was) ctxLimits.delete(key); else ctxFull.set(sid, c.used);
+  }
+  const size = c.limit < c.size ? c.limit : Math.min(c.size, ctxLimits.get(key) || c.size);
+  return { pct: c.used ? Math.min(100, (c.used / size) * 100) : c.pct, used: c.used, size };
+}
+function liveOf(text, host, sid) {
   try {
     const d = JSON.parse(text), model = d?.model?.id, name = d?.model?.display_name, effort = d?.effort?.level;
-    // How full its context is: percent used, the tokens in it now, and its size.
-    const w = d?.context_window, u = w?.current_usage || {}, num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
-    const ctx = w && Number.isFinite(Number(w.used_percentage)) ? { pct: num(w.used_percentage), used: num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens), size: num(w.context_window_size) } : null;
+    const ctx = ctxNow(d, host, sid);
     return typeof model === "string" && model ? { model, name: typeof name === "string" ? name : "", effort: typeof effort === "string" ? effort : "", ctx } : null;
   } catch { return null; }
 }

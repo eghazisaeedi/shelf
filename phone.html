@@ -1872,8 +1872,9 @@ function renderChat(toEnd) {
   // in the terminal); Edit: back into the box (as ↑ there).
   if (waiting.length || (!scr.compacting && chat.pending.some((p) => p.q && !p.lost))) {
     const row = el("div", "queue-row"), btn = (label, run) => { const b = el("button", "", label); b.type = "button"; b.onclick = run; return b; };
-    row.append(el("span", "", "Waiting"));
-    if (waiting.length) row.append("·", btn("Edit", () => editQueue(waiting)), "·", btn("Send now", () => send({ t: "in", d: "\x18\x13" })));
+    const coming = chat.pending.filter((p) => p.q && !p.lost).length, n = waiting.length + coming, many = waiting.length > 1; // (several: the buttons are for all of them)
+    row.append(el("span", "", n > 1 ? `${n} waiting` : "Waiting"));
+    if (waiting.length && !coming) row.append("·", btn(many ? "Edit all" : "Edit", () => editQueue(waiting)), "·", btn(many ? "Send all now" : "Send now", () => send({ t: "in", d: "\x18\x13" })));
     nodes.push(row);
   }
   if (!nodes.length) nodes.push(el("div", "empty", chat.loaded ? "No messages yet." : "Loading…"));
@@ -2434,12 +2435,10 @@ setInterval(() => {
 }, 500);
 
 // The box: ↑ sends what is in it; empty while Claude works, ■ stops it (Esc). While it asks, text goes instead.
-// "15% used (60k tokens)"; with its size, "4% used (43k of 1M)", only when the two agree: Claude Code can count the percent
-// of less than that size (seen: of about 400k, with 1M as the size).
+// "15% used (60k of 400k)": of the limit Claude Code compacts it at, not the model's own size (see ctxNow in main.js).
 function ctxText(c) {
   const tok = (n) => (n >= 1e6 ? +(n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n));
-  const pct = Math.round(c.pct), fits = c.size && Math.abs((c.used / c.size) * 100 - c.pct) <= 1.5;
-  return `${pct}% used` + (c.used ? fits ? ` (${tok(c.used)} of ${tok(c.size)})` : ` (${tok(c.used)} tokens)` : "");
+  return `${Math.round(c.pct)}% used` + (c.used && c.size ? ` (${tok(c.used)} of ${tok(c.size)})` : "");
 }
 // How full the session's context is, as Claude's status line says (sessions Shelf started): a ring around the send button.
 function goCtx() {
