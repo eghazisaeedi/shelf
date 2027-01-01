@@ -87,7 +87,7 @@
   .dot.done.bg::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 5px; height: 5px; border-radius: 50%; background: #a8a8ae; box-shadow: 0 0 0 1.5px #151515; }
   .dot.input { background: #e3a03a; }
   @keyframes spin { to { transform: rotate(1turn); } }
-  @media (prefers-reduced-motion: reduce) { .dot.working { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .dot.working, #down.busy::after { animation: none; } }
   /* The bottom: the workspace, the machine and the settings, as round buttons like the header's. */
   #machine { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px max(12px, calc(env(safe-area-inset-bottom) - 4px)); /* (clear of the home bar and the screen's round corners) */ }
   #prefs { flex: none; width: 44px; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; margin-left: auto; color: #9a9a9a; }
@@ -177,6 +177,9 @@
   #session:not(.chatmode) #chat, #session:not(.chatmode) #chatbar, #session:not(.chatmode) #down { display: none; }
   #down { position: absolute; left: calc(50% - 18px); z-index: 5; width: 36px; height: 36px; border-radius: 50%; border: 1px solid #3a3a3a; background: #262626; color: #ddd; font-size: 17px; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
   #down.hidden { display: none; }
+  /* While Claude works, with the chat not at its end: the ring in it, in place of the arrow. */
+  #down.busy { color: transparent; }
+  #down.busy::after { content: ""; position: absolute; left: calc(50% - .55em); top: calc(50% - .55em); width: 1.1em; height: 1.1em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18' fill='none' stroke='%23d97757' stroke-width='2'%3E%3Ccircle r='7' stroke-opacity='.3'/%3E%3Cpath d='M0-7A7 7 0 1 1-7 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: spin 2s steps(60, end) infinite; }
   /* Chat or terminal: two icons side by side (as the Mac's top bar), the one shown lit. */
   #session.chatmode #tochat { display: none; } /* (the terminal shows only when asked for: its way back) */
   /* One icon size in the top bars; more space between turns. */
@@ -297,8 +300,8 @@
   #working.idle .dot { animation: none; }
   #working-line { display: flex; align-items: center; gap: 8px; min-height: 24px; cursor: pointer; }
   #working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; }
-  #working .dot.working { width: 12px; height: 12px; margin: 0; }
+  #working .dot { flex: none; width: 7px; height: 7px; margin: 0 calc((1.1em - 7px) / 2); }
+  #working .dot.working { width: 1.1em; height: 1.1em; margin: 0; }
   /* (a long step is cut short, not the count after it; › right after them) */
   #working-count { flex: none; margin-left: -8px; white-space: pre; }
   #working-more { flex: none; margin-left: -2px; font-size: 16px; line-height: 1; }
@@ -1616,6 +1619,7 @@ function gotLive(m) {
   if (!s) chat.streams.push(s = { mid: m.mid, it: { who: "claude", t: "", ts: Date.now() }, node: el("div", "msg") });
   Object.assign(s, { final: m.final, at: Date.now() });
   chat.textAt = Date.now();
+  if (m.final) chat.finalAt = Date.now();
   s.it.t = m.text.trim();
   saidNodes.set(s.it, s.node);
   if (chat.items.slice(-20).some((it) => it.who === "claude" && (it.ts > s.it.ts - 60000 || s.it.t.length > 60) && it.t.startsWith(s.it.t) && saidNodes.get(it) !== s.node)) { liveOff(s); return s.node.isConnected && renderChat(); }
@@ -1935,11 +1939,12 @@ function showWorking() {
   $("working").classList.toggle("idle", !s.working && !bg && !stopped); // (its line kept, empty: the chat does not move as it comes and goes)
   $("working-line").firstChild.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
   const steps = chat.items.slice(k).filter((it) => it.who === "step");
-  const last = !chat.streams?.length && chat.items.findLast((it) => it.who === "step" || it.who === "claude" || it.who === "me")?.who === "step" && steps[steps.length - 1]; // (it said something since: that step is over)
+  const last = !chat.streams?.length && !chat.pending.some((p) => !p.q && !p.lost) && chat.items.findLast((it) => it.who === "step" || it.who === "claude" || it.who === "me")?.who === "step" && steps[steps.length - 1]; // (it said something since: that step is over)
   const more = chat.bgText || ""; // (its sub-agents and shells running, as the Mac counts them: "2 agents, 1 shell")
   label($("working-text"), stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
     : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…"));
   $("working-time").textContent = workFor();
+  $("down").classList.toggle("busy", !!s.working); // (the ring in it)
   $("chat").classList.toggle("busy", !!s.working); // (the copy button of a reply not done yet: hidden)
   $("working-count").textContent = more && !stopped && (bg || !s.compacting) ? " · " + more : "";
   if (!s.working) stepsOpen = false;
@@ -2270,9 +2275,14 @@ function screenNow() {
   // Only Claude's last lines say how it is (its footer, a question's keys line): the conversation above can have the
   // same words in it (this one did: Esc went before a message, and stopped Claude).
   const last = lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-4);
-  // (or its spinner line above the prompt: "✻ Whirlpooling… (running Stop hook · 15s …)"; or the Mac shows it working)
-  const working = last.some((i) => /(^\s*|[·(]\s*)esc to interrupt\b/i.test(lines[i])) || !!chat.working ||
+  // (or its spinner line above the prompt: "✻ Whirlpooling… (running Stop hook · 15s …)")
+  const shows = last.some((i) => /(^\s*|[·(]\s*)esc to interrupt\b/i.test(lines[i])) ||
     lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-10).some((i) => /^\s*[·✢✳✶✻✽*]\s+\w[\w ]*…\s*\(/.test(lines[i]));
+  // Or the Mac shows it working: not once its text is whole and its screen says it is done (that status is up to 2 s
+  // late), and from idle only once it has held a moment (as cvScreen in renderer.js).
+  if (shows) chat.finalAt = 0;
+  if (shows || !chat.working) chat.workAt = 0; else chat.workAt ||= Date.now();
+  const working = shows || (!!chat.workAt && !(Date.now() - chat.finalAt < 3000) && (!!scr.working || Date.now() - chat.workAt > 500));
   // Compacting (/compact, or on its own): its spinner line, "✶ Compacting conversation… (5s · ↓ 364 tokens)".
   const compacting = working && lines.map((l, i) => i).filter((i) => lines[i].trim()).slice(-10).some((i) => /^\s*\S\s+Compacting conversation…/.test(lines[i]));
   // Claude's mode, from its footer ("⏵⏵ auto mode on", "⏸ plan mode on"; none shown: the default one).
@@ -2467,7 +2477,7 @@ $("chatbar").onsubmit = (e) => {
   const pend = typed.startsWith("/") ? null : { t: (other ? `[${other === 1 ? "1 photo" : other + " photos"}] ` : "") + typed, imgs, match: typed || text, at: Date.now(), q: !!scr.working }; // (q: sent while Claude works: it waits in its queue)
   if (pend) chat.pending.push(pend);
   if (pend) { chat.sent = pend; if (!pend.q) chat.fresh = pend; } // (see place, slide)
-  if (pend && !pend.q && !scr.ask) { chat.sentAt = Date.now(); chat.textAt = chat.stopAt = 0; } // ("Working…" and ■ at once: see readScreen)
+  if (pend && !pend.q && !scr.ask) { chat.sentAt = Date.now(); chat.textAt = chat.finalAt = chat.stopAt = 0; } // ("Working…" and ■ at once: see readScreen)
   sayRobust(text, pend);
   for (const f of files) if (f.url) setTimeout(() => URL.revokeObjectURL(f.url), 600000); // (shown while it is on its way: 10 min at most)
   files = [];

@@ -141,8 +141,8 @@ header.renaming { -webkit-app-region: no-drag; }
 .row .kept { color: var(--dim); flex: none; display: flex; }
 :is(.row, .ck-tip, .sfind-row) .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 /* Claude works: a ring that turns (here, in the chat's Working line and in its ↓). */
-:is(.row, .ck-tip, .sfind-row, .cv-working) .dot.working, .cv.busy .cv-down:not(:hover)::after { box-sizing: border-box; width: 12px; height: 12px; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18' fill='none' stroke='%23d97757' stroke-width='2'%3E%3Ccircle r='7' stroke-opacity='.3'/%3E%3Cpath d='M0-7A7 7 0 1 1-7 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: spin 2s steps(60, end) infinite; }
-:is(.row, .ck-tip, .sfind-row) .dot.working { margin-left: -2px; margin-right: -2px; }
+:is(.row, .ck-tip, .sfind-row, .cv-working) .dot.working, .cv.busy .cv-down:not(:hover)::after { box-sizing: border-box; width: 1.15em; height: 1.15em; border-radius: 50%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-9 -9 18 18' fill='none' stroke='%23d97757' stroke-width='2'%3E%3Ccircle r='7' stroke-opacity='.3'/%3E%3Cpath d='M0-7A7 7 0 1 1-7 0'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: spin 2s steps(60, end) infinite; }
+:is(.row, .ck-tip, .sfind-row) .dot.working { width: 12px; height: 12px; margin: 0 -2px; } /* (in the chat as large as its text; here smaller, its center where the dots have theirs) */
 .row .dot.in-chat { visibility: hidden; animation: none; } /* (its chat is on screen, and shows it) */
 @keyframes spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .dot.working, .cv.busy .cv-down:not(:hover)::after { animation: none !important; } }
@@ -736,7 +736,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-working-time:empty { display: none; }
 .cv-space { flex: none; }
 .cv-working-text { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cv-working .dot { flex: none; width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
+.cv-working .dot { flex: none; width: 7px; height: 7px; margin: 0 calc((1.15em - 7px) / 2); border-radius: 50%; }
 .cv-working .dot.working { margin: 0; }
 .cv-working.idle .dot { animation: none !important; } /* (not seen: nothing to draw) */
 .cv-working .dot.background { background: var(--logo-1); }
@@ -866,7 +866,7 @@ body.resizing .xterm { pointer-events: none; }
 .cv-down.hidden { display: none; }
 /* While Claude works, with the chat not at its end: the ring in it, in place of the arrow (which shows under the pointer). */
 .cv.busy .cv-down:not(:hover) { color: transparent; }
-.cv.busy .cv-down:not(:hover)::after { content: ""; position: absolute; left: calc(50% - 6px); top: calc(50% - 6px); }
+.cv.busy .cv-down:not(:hover)::after { content: ""; position: absolute; left: calc(50% - .575em); top: calc(50% - .575em); }
 
 /* ---------- cleaner look (test) ---------- */
 /* More room: a narrower text column, more space between turns, taller sidebar rows. */

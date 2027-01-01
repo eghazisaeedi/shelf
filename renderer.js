@@ -5782,6 +5782,11 @@ function ckLinkBox(ed) {
 
 // Shown once after an update: the notes of each version since the last one shown, newest first. Each build adds its own; the last 20 stay.
 const WHATS_NEW = [
+  { v: "1.498.0", items: [
+    "Chat, here and on the phone: the ring beside Working… is as large as the text, and grows with the chat's font size.",
+    "Phone: as the chat on the Mac, ↓ shows the ring while Claude works, and Working… goes as soon as the reply is complete.",
+    "Fixed: right after you sent a message, the chat could show the last step of the turn before for a moment.",
+  ] },
   { v: "1.497.0", items: [
     "The ring that shows Claude works is crisper, calmer and orange.",
     "Chat, here and on the phone: Working… stays from when you send until Claude is done (it could go away and come back). It and the lines of Claude's steps are as large as the replies.",
@@ -7262,7 +7267,7 @@ function cvWorking(t) {
   cv.working.classList.toggle("idle", !s.working && !bg && !stopped); // (its line kept, empty: the chat does not move as it comes and goes)
   cv.wdot.className = "dot " + (stopped ? "interrupted" : bg ? "background" : "working");
   const steps = cv.items.slice(k).filter((it) => it.who === "step");
-  const last = !cv.streams?.length && cv.items.findLast((it) => it.who === "step" || it.who === "claude" || it.who === "me")?.who === "step" && steps[steps.length - 1]; // (it said something since: that step is over)
+  const last = !cv.streams?.length && !cv.pending.some((p) => !p.q && !p.lost) && cv.items.findLast((it) => it.who === "step" || it.who === "claude" || it.who === "me")?.who === "step" && steps[steps.length - 1]; // (it said something since, or you just sent: that step is over)
   const id = cvKey(t), more = id ? bgLabel(id) : ""; // (its sub-agents and shells running: see bgLabel)
   cvLabel(cv.wtext, stopped ? "Interrupted" : bg ? (more ? "Working in the background" : "Working in the background…")
     : s.compacting ? "Compacting conversation…" : (last ? stepNow(last) : "Working…"));
